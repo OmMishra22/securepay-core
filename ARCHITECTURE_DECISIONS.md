@@ -21,5 +21,14 @@ Saga must query/retry idempotent ledger operations before compensating; compensa
 ## ADR-007: Secrets from environment only
 No default credentials in code or compose; `.env.example` with placeholders. DB users per service with least privilege (replace root).
 
+## ADR-008: Legacy single-sided API becomes an adapter over journals
+Each legacy debit/credit/reverse posts a balanced journal against SYSTEM:CLEARING, keeping existing callers working while the ledger stays balanced. Removed after Phase 1.2 migrates callers.
+
+## ADR-009: Lock first, read second for idempotent posting
+Accounts are locked (id order) before the reference lookup so a concurrent duplicate, under MySQL REPEATABLE READ, observes the winner's committed journal and replays it rather than failing a funds check. Unique constraints on `reference` and `reverses_journal_id` are the final guard.
+
+## ADR-010: Flyway owns the schema
+`ddl-auto: none`; immutability enforced by DB triggers plus Hibernate @Immutable. Spring Boot stays on 3.1.6 for now (upgrade deferred until builds can be verified).
+
 ## Open decision
 Spring Boot upgrade target (3.3.x/3.4.x on Java 17) to be fixed at the start of Phase 1.1, once Maven resolution is available to verify it.

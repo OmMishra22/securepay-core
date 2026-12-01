@@ -1,17 +1,18 @@
 # PROJECT_PROGRESS
 
-**Current phase:** 0 (audit) complete. Phase 1 not started.
+**Current phase:** Phase 1, unit 1.1 (ledger-service double-entry core) WRITTEN, Spring layer UNVERIFIED. Units 1.2-1.4 pending.
 **Baseline:** git tag `baseline-pre-transformation` (commit 8fe3922).
-**Last updated:** 2026-11-30
+**Last updated:** 2026-12-01
+**Branches:** `transformation/phase-0-audit` (pushed), `transformation/phase-1-ledger` (unit 1.1)
 
 ## Completed
 - Phase 0 static audit of all 4 services (no frontend, no tests, no embedded ZIPs exist in this repo; this repo is the canonical source).
 
 ## Verification status (honest)
-- Build: NOT VERIFIED. `mvn compile` fails in the Claude session sandbox: Maven Central (repo.maven.apache.org) returns 403 from the egress proxy. Not a code defect.
-- Tests: none exist in the repo.
-- Docker: daemon unavailable in the sandbox (blocks Testcontainers / compose verification there).
-- Push to GitHub: refused from the sandbox (Claude GitHub App not installed for the repo).
+- VERIFIED here (javac + harness, 5,022 checks, 0 failures): `posting/` package (PostingRules: balance rule, currency precision, positive amounts, net effects, mirror/reversal nets to zero, fingerprint stability, 5,000 randomized balanced postings).
+- NOT VERIFIED (cannot resolve Maven Central in the session sandbox, 403; no Docker): Spring/JPA/Flyway layer, controllers, `PostingRulesTest` (JUnit) and `PostingServiceIT` (Testcontainers MySQL: concurrent overspend, concurrent duplicate reference, mismatch conflict, reversal idempotency, DB-level immutability, whole-ledger-sums-to-zero). javac syntax pass found no syntax errors (only missing-dependency errors).
+- FIRST ACTION ON A WORKING MACHINE: `cd ledger-service && mvn test` (needs Docker for the IT). Fix whatever fails before building on it.
+- Push works since the GitHub App was installed. Tag `baseline-pre-transformation` failed to push twice (remote hung up); exists locally only.
 
 ## Current architecture (as found)
 Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all as `root`.
@@ -40,17 +41,23 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 12. Docs mismatch code: README says Java 11+ (pom needs 17); IMPLEMENTATION_SUMMARY/API_REFERENCE describe bank-account linking endpoints that do not exist. Docs must be rewritten from verified behavior only.
 13. Zero automated tests.
 
+## Unit 1.1 delivered (ledger-service)
+- Flyway `V1__double_entry_ledger.sql`: `ledger_accounts` (DECIMAL(19,4), balance projection, @Version, allow_negative + CHECK), `journals` (UNIQUE reference, UNIQUE reverses_journal_id, request fingerprint), `journal_entries` (CHECK amount>0), DB triggers blocking UPDATE/DELETE on journals/entries, seeded SYSTEM:EXTERNAL and SYSTEM:CLEARING (INR).
+- `PostingService`: validate -> lock accounts in id order (PESSIMISTIC_WRITE) -> idempotency check -> currency/active/funds check under lock -> append entries -> update projections, one local tx. Concurrent duplicate reference handled via unique-constraint catch + replay; same reference with different payload = 409; reversal = mirror journal, once only, idempotent.
+- New API: `POST /ledger/accounts`, `GET /ledger/accounts/{id}`, `GET /ledger/accounts/{id}/entries`, `POST /ledger/journals`, `GET /ledger/journals/{id}`, `GET /ledger/journals/by-reference/{ref}`, `POST /ledger/journals/{id}/reverse`.
+- Legacy `/ledger/debit|credit|reverse|history` kept as deprecated adapter: each call = balanced journal vs SYSTEM:CLEARING; debits now enforce funds; amounts BigDecimal. History JSON now has `journalId`/`reference` instead of `transactionId`; `amount` still signed.
+- Removed mutable `LedgerEntry`/`LedgerRepository`. Old `ledger_entries` data is NOT migrated (pre-production; add a V2 migration if real data matters).
+- Known gaps in 1.1: internal auth still the old shared-secret/Basic mechanism with defaults (Phase 3/ADR-007); no list endpoint for journals; reversal fails with INSUFFICIENT_FUNDS if the recipient already spent the money (policy for that goes to the saga/ops queue in Phase 2); DB user needs TRIGGER privilege (root today).
+
 ## Plan
-**Phase 1 (next)** in units:
-- 1.1 ledger-service: Flyway; accounts + balance projection; journal header + lines (DECIMAL(19,4)); single atomic balanced `POST /ledger/transfers` with ordered pessimistic locks and insufficient-funds check; unique reference for duplicate-posting prevention; immutable entities; reversal journal referencing original. Keep legacy endpoints temporarily, mark deprecated.
-- 1.2 payment-service + user-service: BigDecimal end to end, `@Valid` DTOs, use ledger transfer API, remove 0.0 fallbacks.
-- 1.3 Idempotency-Key + request fingerprint + unique constraint + concurrent-duplicate handling.
-- 1.4 Tests: unit + concurrent overspend + balanced-journal invariant (Testcontainers MySQL; needs Docker).
+**Phase 1 remaining**
+- 1.2 payment-service + user-service: BigDecimal everywhere, `@Valid` DTOs, call `/ledger/journals` (one atomic transfer instead of debit then credit), remove 0.0 fallbacks, drop `users.balance`, deposits via journal with deterministic reference, fix hardcoded payment URL/creds.
+- 1.3 Idempotency-Key header + request fingerprint + unique (client, key) in payment-service.
+- 1.4 End-to-end invariant tests across services.
 **Phase 2** persistent saga (full state set, step history, recovery worker, unknown-outcome handling). Then Phases 3-9 per project instructions.
 
 ## Blockers / needs from owner
-1. Build/test environment: either allow `repo.maven.apache.org` in the session network policy, or run this work locally (Claude Code on your machine) where Maven + Docker work.
-2. Push: install the Claude GitHub App on `OmMishra22/securepay-core` or reconnect GitHub in Claude settings. Until then changes stay local in the session.
+1. PARKED (owner decision, 2026-12-01): build/test environment. Owner will set up a local Maven + Docker environment for Claude in a few messages. Do not start unit 1.2 until `mvn test` in `ledger-service` has been run. REMIND the owner of this after 3-4 messages.
 
 ## Next recommended task
-Phase 1.1 (ledger-service double-entry core), once a working `mvn` + Docker environment exists.
+Run `mvn test` in `ledger-service` on a machine with Maven + Docker and fix failures (1.1 verification). Then unit 1.2. In the Claude sandbox, only pure-Java logic can be verified until Maven Central is allowed.
