@@ -57,7 +57,7 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 **Phase 2** persistent saga (full state set, step history, recovery worker, unknown-outcome handling). Then Phases 3-9 per project instructions.
 
 ## Blockers / needs from owner
-1. Build/test environment: allow `repo.maven.apache.org` in the session network policy, or run locally where Maven + Docker work.
+1. PARKED (owner decision, 2026-12-01): build/test environment. Owner will set up a local Maven + Docker environment for Claude in a few messages. Do not start unit 1.2 until `mvn test` in `ledger-service` has been run. REMIND the owner of this after 3-4 messages.
 
 ## Next recommended task
 Run `mvn test` in `ledger-service` on a machine with Maven + Docker and fix failures (1.1 verification). Then unit 1.2. In the Claude sandbox, only pure-Java logic can be verified until Maven Central is allowed.
