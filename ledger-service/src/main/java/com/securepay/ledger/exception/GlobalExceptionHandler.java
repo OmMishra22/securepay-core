@@ -36,6 +36,14 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, ex.getStatus());
     }
 
+    @ExceptionHandler(BaseException.class)
+    public ResponseEntity<ErrorResponse> handleBase(BaseException ex, HttpServletRequest request) {
+        logger.warn("Request rejected on {}: {} ({})", request.getRequestURI(), ex.getMessage(), ex.getErrorCode());
+        ErrorResponse error = new ErrorResponse(ex.getErrorCode(), ex.getMessage(),
+                ex.getStatus().value(), request.getRequestURI());
+        return new ResponseEntity<>(error, ex.getStatus());
+    }
+
     @ExceptionHandler(SecurityException.class)
     public ResponseEntity<ErrorResponse> handleSecurityException(SecurityException ex, HttpServletRequest request) {
         logger.warn("Security violation on {}: {}", request.getRequestURI(), ex.getMessage());
