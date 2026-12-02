@@ -10,7 +10,8 @@
 
 ## Verification status (honest)
 - VERIFIED here (javac + harness, 5,022 checks, 0 failures): `posting/` package (PostingRules: balance rule, currency precision, positive amounts, net effects, mirror/reversal nets to zero, fingerprint stability, 5,000 randomized balanced postings).
-- NOT VERIFIED (cannot resolve Maven Central in the session sandbox, 403; no Docker): Spring/JPA/Flyway layer, controllers, `PostingRulesTest` (JUnit) and `PostingServiceIT` (Testcontainers MySQL: concurrent overspend, concurrent duplicate reference, mismatch conflict, reversal idempotency, DB-level immutability, whole-ledger-sums-to-zero). javac syntax pass found no syntax errors (only missing-dependency errors).
+- VERIFIED by owner locally (2026-12-02, `mvn -B test`): whole ledger-service compiles; `PostingRulesTest` 8/8 pass.
+- NOT YET RUN: Flyway migration on real MySQL, JPA mappings, controllers, and `PostingServiceIntegrationTest` (Testcontainers MySQL: concurrent overspend, concurrent duplicate reference, mismatch conflict, reversal idempotency, DB-level immutability, whole-ledger-sums-to-zero). javac syntax pass found no syntax errors (only missing-dependency errors).
 - FIRST ACTION ON A WORKING MACHINE: `cd ledger-service && mvn test` (needs Docker for the IT). Fix whatever fails before building on it.
 - Push works since the GitHub App was installed. Tag `baseline-pre-transformation` failed to push twice (remote hung up); exists locally only.
 
@@ -57,7 +58,7 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 **Phase 2** persistent saga (full state set, step history, recovery worker, unknown-outcome handling). Then Phases 3-9 per project instructions.
 
 ## Blockers / needs from owner
-1. PARKED (owner decision, 2026-12-01): build/test environment. Owner will set up a local Maven + Docker environment for Claude in a few messages. Do not start unit 1.2 until `mvn test` in `ledger-service` has been run. REMIND the owner of this after 3-4 messages.
+1. Build/test runs on the OWNER's machine (Windows, Docker + Maven OK); the Claude sandbox cannot reach Maven Central or Docker. Owner runs `mvn -B test` in `ledger-service` and pastes output. Integration test renamed from `*IT` (not picked up by surefire; it was skipped) to `PostingServiceIntegrationTest`. Do not start unit 1.2 until it passes.
 
 ## Next recommended task
 Run `mvn test` in `ledger-service` on a machine with Maven + Docker and fix failures (1.1 verification). Then unit 1.2. In the Claude sandbox, only pure-Java logic can be verified until Maven Central is allowed.
