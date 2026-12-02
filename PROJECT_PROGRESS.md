@@ -59,6 +59,7 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 
 ## Blockers / needs from owner
 1. Build/test runs on the OWNER's machine (Windows, Docker + Maven OK); the Claude sandbox cannot reach Maven Central or Docker. Owner runs `mvn -B test` in `ledger-service` and pastes output. Integration test renamed from `*IT` (not picked up by surefire; it was skipped) to `PostingServiceIntegrationTest`. Do not start unit 1.2 until it passes.
+- 2026-12-02 run: integration test could not start (Testcontainers 1.18 vs Docker Engine 29 API minimum 1.44, "Status 400" empty body). Fix: `ledger-service/src/test/resources/docker-java.properties` with `api.version=1.44`; proper fix is Testcontainers >= 1.21.4 with the Boot upgrade. Awaiting re-run.
 
 ## Next recommended task
 Run `mvn test` in `ledger-service` on a machine with Maven + Docker and fix failures (1.1 verification). Then unit 1.2. In the Claude sandbox, only pure-Java logic can be verified until Maven Central is allowed.
