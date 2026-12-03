@@ -1,8 +1,8 @@
 # PROJECT_PROGRESS
 
-**Current phase:** Phase 1, unit 1.1 (ledger-service double-entry core) WRITTEN, Spring layer UNVERIFIED. Units 1.2-1.4 pending.
+**Current phase:** Phase 1. Unit 1.1 (ledger) merged to main, integration test result still pending. Unit 1.2 (payment + user services on the new ledger API, BigDecimal) WRITTEN, not yet compiled/tested by a real build.
 **Baseline:** git tag `baseline-pre-transformation` (commit 8fe3922).
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-03
 **Branches:** `transformation/phase-0-audit` (pushed), `transformation/phase-1-ledger` (unit 1.1)
 
 ## Completed
@@ -50,9 +50,16 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 - Removed mutable `LedgerEntry`/`LedgerRepository`. Old `ledger_entries` data is NOT migrated (pre-production; add a V2 migration if real data matters).
 - Known gaps in 1.1: internal auth still the old shared-secret/Basic mechanism with defaults (Phase 3/ADR-007); no list endpoint for journals; reversal fails with INSUFFICIENT_FUNDS if the recipient already spent the money (policy for that goes to the saga/ops queue in Phase 2); DB user needs TRIGGER privilege (root today).
 
+## Unit 1.2 delivered (branch `transformation/phase-1-2-money-and-ledger-api`, UNVERIFIED beyond a javac syntax pass)
+- payment-service: `BigDecimal` request/entity/response; `@Valid` + Bean Validation (positive ids, amount > 0, <= 4 dp), self-transfer rejected. The saga now does ONE atomic ledger journal (`POST /ledger/journals`, reference `PAYMENT:{txnId}`) instead of debit then credit. No DB transaction around remote calls. Outcomes: ledger 2xx -> CREDITED; ledger 4xx -> FAILED (nothing posted, atomic); timeout/5xx/IO -> stays INITIATED ("outcome unknown", retry with same correlationId is safe). Balances in the response are `null` if unreadable, never 0. Reversal-after-credit-failure code removed (no longer applicable). Concurrent same-correlationId insert handled.
+- user-service: `users.balance` removed from the entity (ledger is the only balance source); `CreateUserRequest`/`UserResponse` DTOs (no mass assignment of id); `LedgerClient` + `PaymentClient` (URLs/credentials from env: `LEDGER_*`, `PAYMENT_URL/USER/PASSWORD`, `PAYMENT_CURRENCY`); deposit = one journal DEBIT SYSTEM:EXTERNAL / CREDIT user with optional `Idempotency-Key` header (reference `DEPOSIT:{key}`, generated UUID if absent); ledger failures are 503/400/409, not 0.0; advisory balance pre-check removed (ledger enforces funds under lock). Initial deposit failure -> 503 telling the caller user N exists and to retry deposit with key `INITIAL-N`.
+- API behaviour changes: insufficient funds now returns 200 with status FAILED from the payment (was 400 from the pre-check); amounts are exact decimals; `GET /users/{id}` no longer returns `balance`; `POST /users` body keeps `balance` as the optional initial deposit.
+- Tests written (not yet run): `TransactionSagaServiceTest` (7), `BalanceServiceTest` (8) using Mockito.
+- Known gaps: NO authentication yet (anyone can still call deposit; any user id is readable) = Phase 3. Idempotency-Key + payload fingerprint for payments = unit 1.3 (correlationId replay of a final transaction still ignores payload differences). Existing dev databases must be recreated (`docker compose down -v`): `transactions.amount` is a `double` column and `ddl-auto: update` will not change it; old ledger data is not migrated. States are still INITIATED/CREDITED/FAILED/REVERSED (full saga state set = Phase 2).
+
 ## Plan
 **Phase 1 remaining**
-- 1.2 payment-service + user-service: BigDecimal everywhere, `@Valid` DTOs, call `/ledger/journals` (one atomic transfer instead of debit then credit), remove 0.0 fallbacks, drop `users.balance`, deposits via journal with deterministic reference, fix hardcoded payment URL/creds.
+- 1.2 (DONE, unverified) payment-service + user-service: BigDecimal everywhere, `@Valid` DTOs, call `/ledger/journals` (one atomic transfer instead of debit then credit), remove 0.0 fallbacks, drop `users.balance`, deposits via journal with deterministic reference, fix hardcoded payment URL/creds.
 - 1.3 Idempotency-Key header + request fingerprint + unique (client, key) in payment-service.
 - 1.4 End-to-end invariant tests across services.
 **Phase 2** persistent saga (full state set, step history, recovery worker, unknown-outcome handling). Then Phases 3-9 per project instructions.
@@ -62,4 +69,4 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 - 2026-12-02 run: integration test could not start (Testcontainers 1.18 vs Docker Engine 29 API minimum 1.44, "Status 400" empty body). Fix: `ledger-service/src/test/resources/docker-java.properties` with `api.version=1.44`; proper fix is Testcontainers >= 1.21.4 with the Boot upgrade. Awaiting re-run.
 
 ## Next recommended task
-Run `mvn test` in `ledger-service` on a machine with Maven + Docker and fix failures (1.1 verification). Then unit 1.2. In the Claude sandbox, only pure-Java logic can be verified until Maven Central is allowed.
+On the owner's machine: `git checkout transformation/phase-1-2-money-and-ledger-api`, then `mvn -B test` in each of `ledger-service` (needs Docker; integration test), `payment-service`, `user-service`; paste output. Then unit 1.3 (Idempotency-Key for payments) and 1.4.

@@ -15,7 +15,8 @@ public class Transaction {
     private Long id;
     private Long fromUserId;
     private Long toUserId;
-    private Double amount;
+    @jakarta.persistence.Column(nullable = false, precision = 19, scale = 4)
+    private java.math.BigDecimal amount;
     @Enumerated(EnumType.STRING)
     private TransactionState state;
     private String correlationId;
@@ -26,7 +27,7 @@ public class Transaction {
     public Transaction() {
     }
 
-    public Transaction(Long fromUserId, Long toUserId, Double amount, String correlationId) {
+    public Transaction(Long fromUserId, Long toUserId, java.math.BigDecimal amount, String correlationId) {
         this.fromUserId = fromUserId;
         this.toUserId = toUserId;
         this.amount = amount;
@@ -60,11 +61,11 @@ public class Transaction {
         this.toUserId = toUserId;
     }
 
-    public Double getAmount() {
+    public java.math.BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(Double amount) {
+    public void setAmount(java.math.BigDecimal amount) {
         this.amount = amount;
     }
 

@@ -1,33 +1,53 @@
 package com.securepay.payment.service;
 
+import com.securepay.payment.exception.ValidationException;
 import com.securepay.payment.model.PaymentRequest;
 import com.securepay.payment.model.PaymentResponse;
 import com.securepay.payment.model.Transaction;
 import com.securepay.payment.model.TransactionState;
 import com.securepay.payment.repository.TransactionRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * Payment orchestration. The money movement is ONE atomic, idempotent ledger journal
+ * (reference = PAYMENT:{transactionId}), so there is no half-done debit to compensate.
+ *
+ * Outcome handling:
+ *  - 2xx from the ledger        -> posted; transaction becomes CREDITED (final success).
+ *  - 4xx from the ledger        -> confirmed rejection, nothing was posted; transaction becomes FAILED.
+ *  - timeout / 5xx / I/O error  -> UNKNOWN outcome. The transaction stays INITIATED and is NOT failed;
+ *                                  retrying with the same correlationId re-posts the same reference, which the
+ *                                  ledger applies at most once. (Automatic recovery worker: Phase 2.)
+ *
+ * No database transaction is held open around remote calls.
+ */
 @Service
 public class TransactionSagaService {
     private static final Logger logger = LoggerFactory.getLogger(TransactionSagaService.class);
 
+    /** Subset of the ledger's account view that this service needs. */
+    public record LedgerAccount(Long id, BigDecimal balance) {
+    }
+
     private final TransactionRepository transactionRepository;
     private final RestTemplate restTemplate;
-    private final ObjectMapper objectMapper;
     private final String ledgerUrl;
     private final String notificationUrl;
     private final String internalSecret;
@@ -35,15 +55,13 @@ public class TransactionSagaService {
     private final String ledgerPassword;
     private final String notificationUser;
     private final String notificationPassword;
+    private final String currency;
 
     public TransactionSagaService(TransactionRepository transactionRepository,
                                   RestTemplate restTemplate,
-                                  ObjectMapper objectMapper,
-                                  org.springframework.core.env.Environment environment) {
+                                  Environment environment) {
         this.transactionRepository = transactionRepository;
         this.restTemplate = restTemplate;
-        this.objectMapper = objectMapper;
-        // Updated URLs to use internal network endpoints
         this.ledgerUrl = environment.getProperty("LEDGER_URL", "http://ledger-service:8080");
         this.notificationUrl = environment.getProperty("NOTIFICATION_URL", "http://notification-service:8080");
         this.internalSecret = environment.getProperty("INTERNAL_SECRET", "secret-key");
@@ -51,228 +69,158 @@ public class TransactionSagaService {
         this.ledgerPassword = environment.getProperty("LEDGER_PASSWORD", "ledger-password");
         this.notificationUser = environment.getProperty("NOTIFICATION_USER", "notification");
         this.notificationPassword = environment.getProperty("NOTIFICATION_PASSWORD", "notification-password");
+        this.currency = environment.getProperty("PAYMENT_CURRENCY", "INR");
     }
 
-    @Transactional
     public PaymentResponse processPayment(PaymentRequest request) {
+        if (request.getFromUserId().equals(request.getToUserId())) {
+            throw new ValidationException("Sender and receiver must be different users");
+        }
         String correlationId = request.getCorrelationId();
         if (correlationId == null || correlationId.isBlank()) {
-            correlationId = "corr-" + Instant.now().toEpochMilli();
-            request.setCorrelationId(correlationId);
+            correlationId = "corr-" + java.util.UUID.randomUUID();
+        }
+        request.setCorrelationId(correlationId);
+
+        Transaction transaction = transactionRepository.findByCorrelationId(correlationId)
+                .orElseGet(() -> createTransaction(request));
+
+        if (isFinalState(transaction.getState())) {
+            logger.info("Replay for correlationId={} returning txnId={} state={}",
+                    correlationId, transaction.getId(), transaction.getState());
+            return response(transaction, correlationId, "Idempotent replay returned existing status", null, null);
         }
 
-        // Idempotency check: if a transaction with this correlationId already exists in a final state, return it
-        Transaction existing = transactionRepository.findByCorrelationId(correlationId).orElse(null);
-        if (existing != null && isFinalState(existing.getState())) {
-            logger.info("Idempotent replay for correlationId={}, returning existing txnId={} status={}",
-                    correlationId, existing.getId(), existing.getState());
-            PaymentResponse response = new PaymentResponse(existing.getId(), existing.getState().name(), 
-                                                          "Idempotent replay returned existing status");
-            response.setCorrelationId(correlationId);
-            return response;
-        }
-
-        Transaction transaction = existing == null ?
-                transactionRepository.save(new Transaction(request.getFromUserId(), request.getToUserId(), request.getAmount(), correlationId)) :
-                existing;
-
-        logger.info("Processing payment: txnId={} from={} to={} amount={} correlationId={}",
-                transaction.getId(), transaction.getFromUserId(), transaction.getToUserId(), 
+        logger.info("Processing payment txnId={} from={} to={} amount={} correlationId={}",
+                transaction.getId(), transaction.getFromUserId(), transaction.getToUserId(),
                 transaction.getAmount(), correlationId);
 
+        LedgerAccount from;
+        LedgerAccount to;
         try {
-            if (transaction.getState() == TransactionState.INITIATED) {
-                executeDebit(transaction);
-            }
-            if (transaction.getState() == TransactionState.DEBITED) {
-                executeCredit(transaction);
-            }
-            if (transaction.getState() == TransactionState.CREDITED) {
-                notifySuccess(transaction);
-                // Get updated balances after successful transaction
-                Double fromUserBalance = getBalance(transaction.getFromUserId());
-                Double toUserBalance = getBalance(transaction.getToUserId());
-                
-                logger.info("Payment completed: txnId={} fromBalance={} toBalance={}",
-                        transaction.getId(), fromUserBalance, toUserBalance);
-
-                PaymentResponse response = new PaymentResponse(transaction.getId(), transaction.getState().name(), 
-                                                              "Payment completed successfully", 
-                                                              fromUserBalance, toUserBalance);
-                response.setCorrelationId(correlationId);
-                return response;
-            }
-        } catch (Exception ex) {
-            logger.error("Payment failed: txnId={} reason={}", transaction.getId(), ex.getMessage(), ex);
-            return handleFailure(transaction, ex.getMessage());
+            from = openAccount(transaction.getFromUserId());
+            to = openAccount(transaction.getToUserId());
+            postTransfer(transaction, from, to);
+        } catch (HttpClientErrorException rejected) {
+            // Confirmed rejection: the ledger is atomic, so nothing was posted.
+            return fail(transaction, correlationId, describe(rejected));
+        } catch (RestClientException unknown) {
+            // Timeout / 5xx / connection loss: the posting may or may not have happened. Do NOT fail.
+            logger.warn("Unknown ledger outcome for txnId={}: {}", transaction.getId(), unknown.getMessage());
+            return response(transaction, correlationId,
+                    "Outcome unknown; retry with the same correlationId to complete safely", null, null);
         }
 
-        PaymentResponse response = new PaymentResponse(transaction.getId(), transaction.getState().name(), "Transaction in progress");
-        response.setCorrelationId(correlationId);
-        return response;
+        transaction.setState(TransactionState.CREDITED);
+        transaction.setUpdatedAt(Instant.now());
+        transactionRepository.save(transaction);
+        sendNotification(transaction, "Payment completed for transaction " + transaction.getId());
+
+        BigDecimal fromBalance = balanceOrNull(from.id());
+        BigDecimal toBalance = balanceOrNull(to.id());
+        logger.info("Payment completed txnId={}", transaction.getId());
+        return response(transaction, correlationId, "Payment completed successfully", fromBalance, toBalance);
     }
 
-    /**
-     * Get payment history for a specific user using a targeted database query
-     */
     public String getHistory(Long userId) {
         logger.info("Fetching payment history for userId={}", userId);
         return transactionRepository.findByFromUserIdOrToUserId(userId, userId).stream()
-                .map(it -> String.format("%d %s %s -> %s $%.2f", it.getId(), it.getState(), it.getFromUserId(), it.getToUserId(), it.getAmount()))
+                .map(it -> String.format("%d %s %s -> %s %s", it.getId(), it.getState(), it.getFromUserId(),
+                        it.getToUserId(), it.getAmount().toPlainString()))
                 .reduce("", (acc, item) -> acc + item + "\n");
     }
 
-    private void executeDebit(Transaction transaction) {
-        logger.info("Saga step DEBIT: txnId={} userId={} amount={}", 
-                transaction.getId(), transaction.getFromUserId(), transaction.getAmount());
-
-        HttpHeaders headers = createLedgerHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        Map<String, Object> payload = Map.of(
-                "transactionId", transaction.getId(),
-                "userId", transaction.getFromUserId(),
-                "amount", transaction.getAmount()
-        );
-
-        restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/debit"), new HttpEntity<>(payload, headers), String.class);
-        transaction.setState(TransactionState.DEBITED);
-        transaction.setUpdatedAt(Instant.now());
-        transactionRepository.save(transaction);
-
-        logger.info("Saga step DEBIT completed: txnId={}", transaction.getId());
-    }
-
-    private void executeCredit(Transaction transaction) {
-        logger.info("Saga step CREDIT: txnId={} userId={} amount={}", 
-                transaction.getId(), transaction.getToUserId(), transaction.getAmount());
-
-        HttpHeaders headers = createLedgerHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        Map<String, Object> payload = Map.of(
-                "transactionId", transaction.getId(),
-                "userId", transaction.getToUserId(),
-                "amount", transaction.getAmount()
-        );
-
+    private Transaction createTransaction(PaymentRequest request) {
+        String correlationId = request.getCorrelationId();
         try {
-            restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/credit"), new HttpEntity<>(payload, headers), String.class);
-            transaction.setState(TransactionState.CREDITED);
-            transaction.setUpdatedAt(Instant.now());
-            transactionRepository.save(transaction);
-            logger.info("Saga step CREDIT completed: txnId={}", transaction.getId());
-        } catch (Exception ex) {
-            logger.error("Saga step CREDIT failed, initiating reversal: txnId={} reason={}", 
-                    transaction.getId(), ex.getMessage());
-            reverseDebit(transaction);
-            throw new IllegalStateException("Credit failed, reversal executed");
+            return transactionRepository.save(new Transaction(request.getFromUserId(), request.getToUserId(),
+                    request.getAmount(), correlationId));
+        } catch (DataIntegrityViolationException race) {
+            // A concurrent request with the same correlationId inserted first.
+            return transactionRepository.findByCorrelationId(correlationId).orElseThrow(() -> race);
         }
     }
 
-    private void reverseDebit(Transaction transaction) {
-        logger.info("Saga COMPENSATING step: reversing debit for txnId={} userId={} amount={}", 
-                transaction.getId(), transaction.getFromUserId(), transaction.getAmount());
+    private LedgerAccount openAccount(Long userId) {
+        Map<String, Object> payload = Map.of("ownerRef", "USER:" + userId, "currency", currency, "type", "CUSTOMER");
+        LedgerAccount account = restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/accounts"),
+                new HttpEntity<>(payload, jsonHeaders(ledgerUser, ledgerPassword)), LedgerAccount.class);
+        if (account == null || account.id() == null) {
+            throw new RestClientException("Ledger returned no account for user " + userId);
+        }
+        return account;
+    }
 
-        HttpHeaders headers = createLedgerHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
+    private void postTransfer(Transaction txn, LedgerAccount from, LedgerAccount to) {
         Map<String, Object> payload = Map.of(
-                "transactionId", transaction.getId(),
-                "userId", transaction.getFromUserId(),
-                "amount", transaction.getAmount()
-        );
-        restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/reverse"), new HttpEntity<>(payload, headers), String.class);
-        transaction.setState(TransactionState.REVERSED);
-        transaction.setUpdatedAt(Instant.now());
-        transactionRepository.save(transaction);
-        notifyFailure(transaction, "Debit reversal completed after credit failure");
-
-        logger.info("Saga COMPENSATING step completed: txnId={} state=REVERSED", transaction.getId());
+                "reference", "PAYMENT:" + txn.getId(),
+                "type", "TRANSFER",
+                "currency", currency,
+                "description", "Payment " + txn.getId(),
+                "lines", List.of(
+                        Map.of("accountId", from.id(), "direction", "DEBIT", "amount", txn.getAmount()),
+                        Map.of("accountId", to.id(), "direction", "CREDIT", "amount", txn.getAmount())));
+        restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/journals"),
+                new HttpEntity<>(payload, jsonHeaders(ledgerUser, ledgerPassword)), String.class);
     }
 
-    private void notifySuccess(Transaction transaction) {
-        sendNotification(transaction, "Payment completed for transaction " + transaction.getId());
+    /** Null (not zero) when the balance cannot be read: never report a balance we do not know. */
+    private BigDecimal balanceOrNull(Long accountId) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("X-Internal-Secret", internalSecret);
+            headers.setBasicAuth(ledgerUser, ledgerPassword);
+            LedgerAccount account = restTemplate.exchange(URI.create(ledgerUrl + "/ledger/accounts/" + accountId),
+                    HttpMethod.GET, new HttpEntity<>(headers), LedgerAccount.class).getBody();
+            return account == null ? null : account.balance();
+        } catch (RestClientException ex) {
+            logger.warn("Could not read balance for ledger account {}: {}", accountId, ex.getMessage());
+            return null;
+        }
     }
 
-    private void notifyFailure(Transaction transaction, String reason) {
-        sendNotification(transaction, "Payment failed: " + reason);
+    private PaymentResponse fail(Transaction txn, String correlationId, String reason) {
+        txn.setState(TransactionState.FAILED);
+        txn.setFailureReason(reason.length() > 250 ? reason.substring(0, 250) : reason);
+        txn.setUpdatedAt(Instant.now());
+        transactionRepository.save(txn);
+        sendNotification(txn, "Payment failed: " + reason);
+        logger.warn("Payment rejected txnId={} reason={}", txn.getId(), reason);
+        return response(txn, correlationId, reason, null, null);
+    }
+
+    private static String describe(HttpClientErrorException e) {
+        String body = e.getResponseBodyAsString();
+        return "Ledger rejected payment (" + e.getStatusCode().value() + ")"
+                + (body == null || body.isBlank() ? "" : ": " + body);
+    }
+
+    private PaymentResponse response(Transaction txn, String correlationId, String message,
+                                     BigDecimal fromBalance, BigDecimal toBalance) {
+        PaymentResponse r = new PaymentResponse(txn.getId(), txn.getState().name(), message, fromBalance, toBalance);
+        r.setCorrelationId(correlationId);
+        return r;
     }
 
     private void sendNotification(Transaction transaction, String message) {
         try {
-            HttpHeaders headers = createNotificationHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            Map<String, Object> payload = Map.of(
-                    "userId", transaction.getFromUserId(),
-                    "message", message
-            );
-            restTemplate.postForObject(URI.create(notificationUrl + "/notifications"), new HttpEntity<>(payload, headers), String.class);
-            logger.info("Notification sent: txnId={} message={}", transaction.getId(), message);
+            Map<String, Object> payload = Map.of("userId", transaction.getFromUserId(), "message", message);
+            restTemplate.postForObject(URI.create(notificationUrl + "/notifications"),
+                    new HttpEntity<>(payload, jsonHeaders(notificationUser, notificationPassword)), String.class);
         } catch (Exception ex) {
-            // Notification failure should not break the payment flow
             logger.warn("Failed to send notification for txnId={}: {}", transaction.getId(), ex.getMessage());
         }
     }
 
-    private PaymentResponse handleFailure(Transaction transaction, String reason) {
-        transaction.setState(TransactionState.FAILED);
-        transaction.setFailureReason(reason);
-        transaction.setUpdatedAt(Instant.now());
-        transactionRepository.save(transaction);
-        notifyFailure(transaction, reason);
-        return new PaymentResponse(transaction.getId(), transaction.getState().name(), reason);
-    }
-
-    private HttpHeaders createLedgerHeaders() {
+    private HttpHeaders jsonHeaders(String user, String password) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Internal-Secret", internalSecret);
-        headers.setBasicAuth(ledgerUser, ledgerPassword);
-        return headers;
-    }
-
-    private HttpHeaders createNotificationHeaders() {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set("X-Internal-Secret", internalSecret);
-        headers.setBasicAuth(notificationUser, notificationPassword);
+        headers.setBasicAuth(user, password);
+        headers.setContentType(MediaType.APPLICATION_JSON);
         return headers;
     }
 
     private boolean isFinalState(TransactionState state) {
         return state == TransactionState.CREDITED || state == TransactionState.FAILED || state == TransactionState.REVERSED;
-    }
-
-    /**
-     * Get the balance for a user by querying the ledger service history
-     * and summing all ledger entry amounts (debits are negative, credits are positive).
-     */
-    private Double getBalance(Long userId) {
-        try {
-            HttpHeaders headers = createLedgerHeaders();
-            String url = ledgerUrl + "/ledger/history/" + userId;
-            String response = restTemplate.exchange(URI.create(url), HttpMethod.GET,
-                    new HttpEntity<>(headers), String.class).getBody();
-            
-            if (response == null || response.isBlank()) {
-                return 0.0;
-            }
-
-            // Parse the JSON array of ledger entries and sum all amounts
-            List<Map<String, Object>> entries = objectMapper.readValue(
-                    response,
-                    new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {}
-            );
-
-            double balance = 0.0;
-            for (Map<String, Object> entry : entries) {
-                Object amountObj = entry.get("amount");
-                if (amountObj != null) {
-                    balance += Double.parseDouble(amountObj.toString());
-                }
-            }
-
-            logger.info("Retrieved balance for userId={}: {}", userId, balance);
-            return balance;
-        } catch (Exception ex) {
-            logger.warn("Failed to retrieve balance for userId={}: {}", userId, ex.getMessage());
-            return 0.0;
-        }
     }
 }
