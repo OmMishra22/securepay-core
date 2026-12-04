@@ -1,12 +1,15 @@
 package com.securepay.payment.model;
 
+import java.math.BigDecimal;
+
 public class PaymentResponse {
     private Long transactionId;
     private String status;
     private String message;
-    private Double fromUserBalance;      // Balance of sender after transaction
-    private Double toUserBalance;        // Balance of receiver after transaction
+    private BigDecimal fromUserBalance;      // Balance of sender after transaction
+    private BigDecimal toUserBalance;        // Balance of receiver after transaction
     private String correlationId;        // For idempotency tracking
+    private boolean replayed;            // true when an earlier final result is returned for a repeated key
 
     public PaymentResponse() {
     }
@@ -18,7 +21,7 @@ public class PaymentResponse {
     }
 
     public PaymentResponse(Long transactionId, String status, String message, 
-                         Double fromUserBalance, Double toUserBalance) {
+                         BigDecimal fromUserBalance, BigDecimal toUserBalance) {
         this.transactionId = transactionId;
         this.status = status;
         this.message = message;
@@ -50,19 +53,19 @@ public class PaymentResponse {
         this.message = message;
     }
 
-    public Double getFromUserBalance() {
+    public BigDecimal getFromUserBalance() {
         return fromUserBalance;
     }
 
-    public void setFromUserBalance(Double fromUserBalance) {
+    public void setFromUserBalance(BigDecimal fromUserBalance) {
         this.fromUserBalance = fromUserBalance;
     }
 
-    public Double getToUserBalance() {
+    public BigDecimal getToUserBalance() {
         return toUserBalance;
     }
 
-    public void setToUserBalance(Double toUserBalance) {
+    public void setToUserBalance(BigDecimal toUserBalance) {
         this.toUserBalance = toUserBalance;
     }
 
@@ -72,5 +75,13 @@ public class PaymentResponse {
 
     public void setCorrelationId(String correlationId) {
         this.correlationId = correlationId;
+    }
+
+    public boolean isReplayed() {
+        return replayed;
+    }
+
+    public void setReplayed(boolean replayed) {
+        this.replayed = replayed;
     }
 }

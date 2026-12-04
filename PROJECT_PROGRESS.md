@@ -1,8 +1,8 @@
 # PROJECT_PROGRESS
 
-**Current phase:** Phase 1, unit 1.1 (ledger-service double-entry core) WRITTEN, Spring layer UNVERIFIED. Units 1.2-1.4 pending.
+**Current phase:** Phase 1. Units 1.1 and 1.2 VERIFIED by owner (`mvn clean test` green in ledger, payment, user: 0 failures). Unit 1.3 (payment idempotency) WRITTEN, awaiting owner run.
 **Baseline:** git tag `baseline-pre-transformation` (commit 8fe3922).
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-03
 **Branches:** `transformation/phase-0-audit` (pushed), `transformation/phase-1-ledger` (unit 1.1)
 
 ## Completed
@@ -10,7 +10,8 @@
 
 ## Verification status (honest)
 - VERIFIED here (javac + harness, 5,022 checks, 0 failures): `posting/` package (PostingRules: balance rule, currency precision, positive amounts, net effects, mirror/reversal nets to zero, fingerprint stability, 5,000 randomized balanced postings).
-- NOT VERIFIED (cannot resolve Maven Central in the session sandbox, 403; no Docker): Spring/JPA/Flyway layer, controllers, `PostingRulesTest` (JUnit) and `PostingServiceIT` (Testcontainers MySQL: concurrent overspend, concurrent duplicate reference, mismatch conflict, reversal idempotency, DB-level immutability, whole-ledger-sums-to-zero). javac syntax pass found no syntax errors (only missing-dependency errors).
+- VERIFIED by owner locally (2026-12-02, `mvn -B test`): whole ledger-service compiles; `PostingRulesTest` 8/8 pass.
+- NOT YET RUN: Flyway migration on real MySQL, JPA mappings, controllers, and `PostingServiceIntegrationTest` (Testcontainers MySQL: concurrent overspend, concurrent duplicate reference, mismatch conflict, reversal idempotency, DB-level immutability, whole-ledger-sums-to-zero). javac syntax pass found no syntax errors (only missing-dependency errors).
 - FIRST ACTION ON A WORKING MACHINE: `cd ledger-service && mvn test` (needs Docker for the IT). Fix whatever fails before building on it.
 - Push works since the GitHub App was installed. Tag `baseline-pre-transformation` failed to push twice (remote hung up); exists locally only.
 
@@ -49,15 +50,35 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 - Removed mutable `LedgerEntry`/`LedgerRepository`. Old `ledger_entries` data is NOT migrated (pre-production; add a V2 migration if real data matters).
 - Known gaps in 1.1: internal auth still the old shared-secret/Basic mechanism with defaults (Phase 3/ADR-007); no list endpoint for journals; reversal fails with INSUFFICIENT_FUNDS if the recipient already spent the money (policy for that goes to the saga/ops queue in Phase 2); DB user needs TRIGGER privilege (root today).
 
+## Unit 1.2 delivered (branch `transformation/phase-1-2-money-and-ledger-api`, UNVERIFIED beyond a javac syntax pass)
+- payment-service: `BigDecimal` request/entity/response; `@Valid` + Bean Validation (positive ids, amount > 0, <= 4 dp), self-transfer rejected. The saga now does ONE atomic ledger journal (`POST /ledger/journals`, reference `PAYMENT:{txnId}`) instead of debit then credit. No DB transaction around remote calls. Outcomes: ledger 2xx -> CREDITED; ledger 4xx -> FAILED (nothing posted, atomic); timeout/5xx/IO -> stays INITIATED ("outcome unknown", retry with same correlationId is safe). Balances in the response are `null` if unreadable, never 0. Reversal-after-credit-failure code removed (no longer applicable). Concurrent same-correlationId insert handled.
+- user-service: `users.balance` removed from the entity (ledger is the only balance source); `CreateUserRequest`/`UserResponse` DTOs (no mass assignment of id); `LedgerClient` + `PaymentClient` (URLs/credentials from env: `LEDGER_*`, `PAYMENT_URL/USER/PASSWORD`, `PAYMENT_CURRENCY`); deposit = one journal DEBIT SYSTEM:EXTERNAL / CREDIT user with optional `Idempotency-Key` header (reference `DEPOSIT:{key}`, generated UUID if absent); ledger failures are 503/400/409, not 0.0; advisory balance pre-check removed (ledger enforces funds under lock). Initial deposit failure -> 503 telling the caller user N exists and to retry deposit with key `INITIAL-N`.
+- API behaviour changes: insufficient funds now returns 200 with status FAILED from the payment (was 400 from the pre-check); amounts are exact decimals; `GET /users/{id}` no longer returns `balance`; `POST /users` body keeps `balance` as the optional initial deposit.
+- Tests written (not yet run): `TransactionSagaServiceTest` (7), `BalanceServiceTest` (8) using Mockito.
+- Known gaps: NO authentication yet (anyone can still call deposit; any user id is readable) = Phase 3. Idempotency-Key + payload fingerprint for payments = unit 1.3 (correlationId replay of a final transaction still ignores payload differences). Existing dev databases must be recreated (`docker compose down -v`): `transactions.amount` is a `double` column and `ddl-auto: update` will not change it; old ledger data is not migrated. States are still INITIATED/CREDITED/FAILED/REVERSED (full saga state set = Phase 2).
+
+## 2026-12-04 test-run findings (ledger-service)
+- Run 1: Docker env OK after `docker-java.properties`. Migration V1 failed: my sed corrupted `CURRENT_TIMESTAMP(6)` (fixed, 3767ab8).
+- Run 2: MySQL error 1419 creating triggers: binary logging is on by default in MySQL 8 and the Testcontainers `test` user lacks SUPER. Fix: start the test container with `--log-bin-trust-function-creators=1` (triggers are deterministic SIGNAL-only, so safe) and set the same flag in docker-compose so future least-privilege DB users work. Triggers kept; immutability test unchanged. No Flyway repair needed: the DB is an ephemeral container, and the later "Validate failed" errors were just the half-applied V1 from the same container. For a persistent dev DB that ran the failed V1 (MySQL DDL is not transactional), recreate it: `docker compose down -v`.
+- 2026-12-04 owner run: ledger-service BUILD SUCCESS (rule tests + integration tests incl. concurrency, idempotency, reversal, immutability on real MySQL). payment-service: 6/7 pass; the failure was a missing stub in my test plus a non-null-safe `exchange(...).getBody()` (fixed). user-service did not compile: `UserController.createUser` still called removed `saveUser` (fixed). Lesson: my javac syntax check had hidden "cannot find symbol" errors; use a missing-method listing instead.
+- 2026-12-04 later: owner re-run, all three modules BUILD SUCCESS, Failures 0, Errors 0, Skipped 0. Units 1.1 and 1.2 verified (unit + real-MySQL integration for ledger; Mockito unit tests for payment/user).
+
+## Unit 1.3 delivered (branch `transformation/phase-1-3-payment-idempotency`, awaiting owner run)
+- `POST /payments` takes the `Idempotency-Key` header (falls back to body `correlationId`; neither = 400). Key format `[A-Za-z0-9._:-]{1,100}`. Each transaction stores a SHA-256 fingerprint of (from, to, normalised amount; 10 = 10.00). Same key + different payload = 422 `IDEMPOTENCY_KEY_REUSED`. Repeat of a final transaction returns it with `replayed: true` and `Idempotent-Replay: true`; retry of an INITIATED one re-posts the same ledger reference (exactly-once at the ledger). Concurrent duplicate insert (duplicate key or deadlock-loser) adopts the winner's row. Response echoes the key in the `Idempotency-Key` header.
+- user-service forwards header -> correlationId; generates `pay-<uuid>` only when the client sends no key.
+- Pure logic verified here (12 checks). Written, not yet run: updated `TransactionSagaServiceTest`, new `PaymentIdempotencyIntegrationTest` (Testcontainers MySQL, 12 threads same key => 1 transaction row, 1 ledger reference).
+- Known gaps: two concurrent in-flight duplicates may both send the success notification (harmless duplicate message); existing rows without a fingerprint skip the payload check (old dev data only); payment-service still uses `ddl-auto: update` (Flyway for saga tables arrives in Phase 2).
+
 ## Plan
 **Phase 1 remaining**
-- 1.2 payment-service + user-service: BigDecimal everywhere, `@Valid` DTOs, call `/ledger/journals` (one atomic transfer instead of debit then credit), remove 0.0 fallbacks, drop `users.balance`, deposits via journal with deterministic reference, fix hardcoded payment URL/creds.
-- 1.3 Idempotency-Key header + request fingerprint + unique (client, key) in payment-service.
+- 1.2 (DONE, unverified) payment-service + user-service: BigDecimal everywhere, `@Valid` DTOs, call `/ledger/journals` (one atomic transfer instead of debit then credit), remove 0.0 fallbacks, drop `users.balance`, deposits via journal with deterministic reference, fix hardcoded payment URL/creds.
+- 1.3 (DONE, awaiting run) Idempotency-Key header + request fingerprint + unique (client, key) in payment-service.
 - 1.4 End-to-end invariant tests across services.
 **Phase 2** persistent saga (full state set, step history, recovery worker, unknown-outcome handling). Then Phases 3-9 per project instructions.
 
 ## Blockers / needs from owner
-1. PARKED (owner decision, 2026-12-01): build/test environment. Owner will set up a local Maven + Docker environment for Claude in a few messages. Do not start unit 1.2 until `mvn test` in `ledger-service` has been run. REMIND the owner of this after 3-4 messages.
+1. Build/test runs on the OWNER's machine (Windows, Docker + Maven OK); the Claude sandbox cannot reach Maven Central or Docker. Owner runs `mvn -B test` in `ledger-service` and pastes output. Integration test renamed from `*IT` (not picked up by surefire; it was skipped) to `PostingServiceIntegrationTest`. Do not start unit 1.2 until it passes.
+- 2026-12-02 run: integration test could not start (Testcontainers 1.18 vs Docker Engine 29 API minimum 1.44, "Status 400" empty body). Fix: `ledger-service/src/test/resources/docker-java.properties` with `api.version=1.44`; proper fix is Testcontainers >= 1.21.4 with the Boot upgrade. Awaiting re-run.
 
 ## Next recommended task
-Run `mvn test` in `ledger-service` on a machine with Maven + Docker and fix failures (1.1 verification). Then unit 1.2. In the Claude sandbox, only pure-Java logic can be verified until Maven Central is allowed.
+Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`, `mvn clean test` in payment-service (Docker running) and user-service. Then merge phase-1 branches and start Phase 2 (persistent saga: full state set, step history, recovery worker, Flyway for payment-service).

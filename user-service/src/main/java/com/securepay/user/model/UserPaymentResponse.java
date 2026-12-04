@@ -4,8 +4,8 @@ public class UserPaymentResponse {
     private Long transactionId;
     private String status;
     private String message;
-    private Double fromUserBalance;     // Your balance after transaction
-    private Double toUserBalance;       // Recipient balance after transaction
+    private java.math.BigDecimal fromUserBalance;     // Your balance after transaction
+    private java.math.BigDecimal toUserBalance;       // Recipient balance after transaction
     private String correlationId;       // For idempotency tracking
 
     public UserPaymentResponse() {
@@ -18,7 +18,7 @@ public class UserPaymentResponse {
     }
 
     public UserPaymentResponse(Long transactionId, String status, String message,
-                              Double fromUserBalance, Double toUserBalance) {
+                              java.math.BigDecimal fromUserBalance, java.math.BigDecimal toUserBalance) {
         this.transactionId = transactionId;
         this.status = status;
         this.message = message;
@@ -50,19 +50,19 @@ public class UserPaymentResponse {
         this.message = message;
     }
 
-    public Double getFromUserBalance() {
+    public java.math.BigDecimal getFromUserBalance() {
         return fromUserBalance;
     }
 
-    public void setFromUserBalance(Double fromUserBalance) {
+    public void setFromUserBalance(java.math.BigDecimal fromUserBalance) {
         this.fromUserBalance = fromUserBalance;
     }
 
-    public Double getToUserBalance() {
+    public java.math.BigDecimal getToUserBalance() {
         return toUserBalance;
     }
 
-    public void setToUserBalance(Double toUserBalance) {
+    public void setToUserBalance(java.math.BigDecimal toUserBalance) {
         this.toUserBalance = toUserBalance;
     }
 

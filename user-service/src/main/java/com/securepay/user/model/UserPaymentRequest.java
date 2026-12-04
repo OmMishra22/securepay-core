@@ -10,7 +10,7 @@ public class UserPaymentRequest {
     @NotNull(message = "amount is required")
     @DecimalMin(value = "0.01", message = "amount must be greater than 0.01")
     @DecimalMax(value = "999999.99", message = "amount cannot exceed 999999.99")
-    private Double amount;
+    private java.math.BigDecimal amount;
 
     @Size(min = 5, max = 50, message = "correlationId must be between 5 and 50 characters")
     private String correlationId;
@@ -36,11 +36,11 @@ public class UserPaymentRequest {
         this.toUserId = toUserId;
     }
 
-    public Double getAmount() {
+    public java.math.BigDecimal getAmount() {
         return amount;
     }
 
-    public void setAmount(Double amount) {
+    public void setAmount(java.math.BigDecimal amount) {
         this.amount = amount;
     }
 

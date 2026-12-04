@@ -2,22 +2,21 @@ package com.securepay.user.controller;
 
 import com.securepay.user.exception.ResourceNotFoundException;
 import com.securepay.user.exception.ValidationException;
+import com.securepay.user.model.CreateUserRequest;
 import com.securepay.user.model.DepositRequest;
 import com.securepay.user.model.User;
 import com.securepay.user.model.UserPaymentRequest;
 import com.securepay.user.model.UserPaymentResponse;
+import com.securepay.user.model.UserResponse;
 import com.securepay.user.repository.UserRepository;
 import com.securepay.user.service.BalanceService;
+import com.securepay.user.service.PaymentClient;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestTemplate;
 
-import java.net.URI;
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,12 +25,12 @@ import java.util.Map;
 @RequestMapping("/users")
 public class UserController {
     private final UserRepository userRepository;
-    private final RestTemplate restTemplate;
+    private final PaymentClient paymentClient;
     private final BalanceService balanceService;
 
-    public UserController(UserRepository userRepository, RestTemplate restTemplate, BalanceService balanceService) {
+    public UserController(UserRepository userRepository, PaymentClient paymentClient, BalanceService balanceService) {
         this.userRepository = userRepository;
-        this.restTemplate = restTemplate;
+        this.paymentClient = paymentClient;
         this.balanceService = balanceService;
     }
 
@@ -42,13 +41,13 @@ public class UserController {
      *   CREDIT new user account
      */
     @PostMapping
-    public ResponseEntity<User> createUser(@Valid @RequestBody User user) {
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         // Check for duplicate email
-        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
-            throw new ValidationException("User with email " + user.getEmail() + " already exists");
+        if (userRepository.findByEmail(request.email()).isPresent()) {
+            throw new ValidationException("User with email " + request.email() + " already exists");
         }
 
-        return balanceService.saveUser(user);
+        return new ResponseEntity<>(balanceService.createUser(request), HttpStatus.CREATED);
     }
 
     /**
@@ -78,7 +77,7 @@ public class UserController {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
 
-        Double balance = balanceService.calculateBalance(id);
+        BigDecimal balance = balanceService.calculateBalance(id);
         
         Map<String, Object> response = new HashMap<>();
         response.put("userId", id);
@@ -103,6 +102,7 @@ public class UserController {
     @PostMapping("/{id}/deposit")
     public ResponseEntity<Map<String, Object>> depositFunds(
             @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody DepositRequest request) {
 
         // Verify user exists
@@ -115,10 +115,8 @@ public class UserController {
         }
 
         // Perform double-entry deposit: DEBIT SYSTEM → CREDIT User
-        balanceService.performDeposit(id, request.getAmount(), description);
-
-        // Fetch updated balance
-        Double newBalance = balanceService.calculateBalance(id);
+        balanceService.performDeposit(id, request.getAmount(), description, idempotencyKey);
+        BigDecimal newBalance = balanceService.balanceOrNull(id);
 
         Map<String, Object> response = new HashMap<>();
         response.put("userId", id);
@@ -138,12 +136,12 @@ public class UserController {
      */
     @GetMapping("/system/balance")
     public ResponseEntity<Map<String, Object>> getSystemBalance() {
-        Double systemBalance = balanceService.getSystemAccountBalance();
+        BigDecimal systemBalance = balanceService.getSystemAccountBalance();
 
         Map<String, Object> response = new HashMap<>();
         response.put("systemAccountId", 0);
         response.put("systemBalance", systemBalance);
-        response.put("totalPlatformDeposits", Math.abs(systemBalance));
+        response.put("totalPlatformDeposits", systemBalance.abs());
         response.put("description", "SYSTEM account balance represents total platform liability. "
                 + "Its absolute value equals the total money deposited across all users.");
         response.put("timestamp", System.currentTimeMillis());
@@ -157,11 +155,20 @@ public class UserController {
     @PostMapping("/{id}/payments")
     public ResponseEntity<UserPaymentResponse> initiatePayment(
             @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody UserPaymentRequest request) {
         
         // Verify user exists
         User fromUser = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
+
+        // One logical payment = one key. Header wins, then body correlationId. With neither, a key is generated:
+        // the response returns it, but a client that never saw it cannot dedupe its own retry.
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            request.setCorrelationId(idempotencyKey.trim());
+        } else if (request.getCorrelationId() == null || request.getCorrelationId().isBlank()) {
+            request.setCorrelationId("pay-" + java.util.UUID.randomUUID());
+        }
 
         // Validate that fromUserId matches the path parameter
         if (!id.equals(request.getFromUserId())) {
@@ -172,23 +179,9 @@ public class UserController {
         User toUser = userRepository.findById(request.getToUserId())
                 .orElseThrow(() -> new ResourceNotFoundException("Recipient user not found with ID: " + request.getToUserId()));
 
-        // Check sufficient balance
-        Double currentBalance = balanceService.calculateBalance(id);
-        if (currentBalance < request.getAmount()) {
-            throw new ValidationException("Insufficient balance. Current balance: " + currentBalance + 
-                                        ", Required: " + request.getAmount());
-        }
-
-        // Call payment service with proper headers
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBasicAuth("payment", "payment-password");
-        HttpEntity<UserPaymentRequest> entity = new HttpEntity<>(request, headers);
-        
-        // Use internal network URL
-        UserPaymentResponse response = restTemplate.postForObject(
-                URI.create("http://payment-service:8080/payments"), entity, UserPaymentResponse.class);
-        
+        // The ledger enforces sufficient funds atomically under a row lock; a pre-check here would only be
+        // a racy duplicate of that rule, so the payment is submitted directly.
+        UserPaymentResponse response = paymentClient.initiate(request);
         return ResponseEntity.ok(response);
     }
 
@@ -197,16 +190,8 @@ public class UserController {
      */
     @GetMapping("/{id}/history")
     public ResponseEntity<String> getPaymentHistory(@PathVariable Long id) {
-        // Verify user exists
         userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
-
-        // Use internal network URL
-        String url = String.format("http://payment-service:8080/payments/history/%d", id);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setBasicAuth("payment", "payment-password");
-        String history = restTemplate.exchange(URI.create(url), org.springframework.http.HttpMethod.GET, 
-                                              new HttpEntity<>(headers), String.class).getBody();
-        return ResponseEntity.ok(history);
+        return ResponseEntity.ok(paymentClient.history(id));
     }
 }

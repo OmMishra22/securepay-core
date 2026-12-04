@@ -9,7 +9,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.DecimalMin;
 
 @Entity
 @Table(name = "users", indexes = {
@@ -31,14 +30,11 @@ public class User {
     @Pattern(regexp = "^[0-9\\-\\+\\s\\(\\)]+$", message = "Phone number format is invalid")
     private String phone;
 
-    @DecimalMin(value = "0.0", message = "Balance cannot be negative")
-    private Double balance = 0.0;
 
     private Long createdAt;
     private Long updatedAt;
 
     public User() {
-        this.balance = 0.0;
         this.createdAt = System.currentTimeMillis();
         this.updatedAt = System.currentTimeMillis();
     }
@@ -82,13 +78,7 @@ public class User {
         this.phone = phone;
     }
 
-    public Double getBalance() {
-        return balance;
-    }
 
-    public void setBalance(Double balance) {
-        this.balance = balance;
-    }
 
     public Long getCreatedAt() {
         return createdAt;
