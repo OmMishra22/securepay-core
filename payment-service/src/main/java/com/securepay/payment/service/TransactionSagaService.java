@@ -14,6 +14,7 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClientException;
@@ -170,8 +171,10 @@ public class TransactionSagaService {
             HttpHeaders headers = new HttpHeaders();
             headers.set("X-Internal-Secret", internalSecret);
             headers.setBasicAuth(ledgerUser, ledgerPassword);
-            LedgerAccount account = restTemplate.exchange(URI.create(ledgerUrl + "/ledger/accounts/" + accountId),
-                    HttpMethod.GET, new HttpEntity<>(headers), LedgerAccount.class).getBody();
+            ResponseEntity<LedgerAccount> reply = restTemplate.exchange(
+                    URI.create(ledgerUrl + "/ledger/accounts/" + accountId),
+                    HttpMethod.GET, new HttpEntity<>(headers), LedgerAccount.class);
+            LedgerAccount account = reply == null ? null : reply.getBody();
             return account == null ? null : account.balance();
         } catch (RestClientException ex) {
             logger.warn("Could not read balance for ledger account {}: {}", accountId, ex.getMessage());

@@ -60,7 +60,8 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 ## 2026-12-04 test-run findings (ledger-service)
 - Run 1: Docker env OK after `docker-java.properties`. Migration V1 failed: my sed corrupted `CURRENT_TIMESTAMP(6)` (fixed, 3767ab8).
 - Run 2: MySQL error 1419 creating triggers: binary logging is on by default in MySQL 8 and the Testcontainers `test` user lacks SUPER. Fix: start the test container with `--log-bin-trust-function-creators=1` (triggers are deterministic SIGNAL-only, so safe) and set the same flag in docker-compose so future least-privilege DB users work. Triggers kept; immutability test unchanged. No Flyway repair needed: the DB is an ephemeral container, and the later "Validate failed" errors were just the half-applied V1 from the same container. For a persistent dev DB that ran the failed V1 (MySQL DDL is not transactional), recreate it: `docker compose down -v`.
-- Awaiting re-run of `mvn clean test` in ledger-service.
+- 2026-12-04 owner run: ledger-service BUILD SUCCESS (rule tests + integration tests incl. concurrency, idempotency, reversal, immutability on real MySQL). payment-service: 6/7 pass; the failure was a missing stub in my test plus a non-null-safe `exchange(...).getBody()` (fixed). user-service did not compile: `UserController.createUser` still called removed `saveUser` (fixed). Lesson: my javac syntax check had hidden "cannot find symbol" errors; use a missing-method listing instead.
+- Awaiting re-run of payment-service and user-service tests.
 
 ## Plan
 **Phase 1 remaining**

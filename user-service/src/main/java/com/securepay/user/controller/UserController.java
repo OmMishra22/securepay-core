@@ -41,13 +41,13 @@ public class UserController {
      *   CREDIT new user account
      */
     @PostMapping
-    public ResponseEntity<User> createUser(@Valid @RequestBody User user) {
+    public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         // Check for duplicate email
-        if (userRepository.findByEmail(user.getEmail()).isPresent()) {
-            throw new ValidationException("User with email " + user.getEmail() + " already exists");
+        if (userRepository.findByEmail(request.email()).isPresent()) {
+            throw new ValidationException("User with email " + request.email() + " already exists");
         }
 
-        return balanceService.saveUser(user);
+        return new ResponseEntity<>(balanceService.createUser(request), HttpStatus.CREATED);
     }
 
     /**

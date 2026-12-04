@@ -164,6 +164,8 @@ class TransactionSagaServiceTest {
     void generatedCorrelationIdIsStoredAndReturned() {
         PaymentRequest r = request("10");
         r.setCorrelationId(null);
+        when(rest.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(LedgerAccount.class)))
+                .thenReturn(ResponseEntity.ok(new LedgerAccount(11L, BigDecimal.ONE)));
         PaymentResponse response = service.processPayment(r);
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
         verify(repo, atLeastOnce()).save(saved.capture());
