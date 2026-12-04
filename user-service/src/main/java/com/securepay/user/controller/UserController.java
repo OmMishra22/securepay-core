@@ -155,11 +155,20 @@ public class UserController {
     @PostMapping("/{id}/payments")
     public ResponseEntity<UserPaymentResponse> initiatePayment(
             @PathVariable Long id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @Valid @RequestBody UserPaymentRequest request) {
         
         // Verify user exists
         User fromUser = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + id));
+
+        // One logical payment = one key. Header wins, then body correlationId. With neither, a key is generated:
+        // the response returns it, but a client that never saw it cannot dedupe its own retry.
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            request.setCorrelationId(idempotencyKey.trim());
+        } else if (request.getCorrelationId() == null || request.getCorrelationId().isBlank()) {
+            request.setCorrelationId("pay-" + java.util.UUID.randomUUID());
+        }
 
         // Validate that fromUserId matches the path parameter
         if (!id.equals(request.getFromUserId())) {

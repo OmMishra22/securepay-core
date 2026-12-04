@@ -18,8 +18,15 @@ public class PaymentController {
     }
 
     @PostMapping
-    public ResponseEntity<PaymentResponse> createPayment(@Valid @RequestBody PaymentRequest request) {
-        return ResponseEntity.ok(sagaService.processPayment(request));
+    public ResponseEntity<PaymentResponse> createPayment(
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @Valid @RequestBody PaymentRequest request) {
+        PaymentResponse response = sagaService.processPayment(request, idempotencyKey);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok().header("Idempotency-Key", response.getCorrelationId());
+        if (response.isReplayed()) {
+            builder.header("Idempotent-Replay", "true");
+        }
+        return builder.body(response);
     }
 
     @GetMapping("/history/{userId}")

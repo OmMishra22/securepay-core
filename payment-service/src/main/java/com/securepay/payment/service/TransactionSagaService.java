@@ -1,5 +1,6 @@
 package com.securepay.payment.service;
 
+import com.securepay.payment.exception.IdempotencyConflictException;
 import com.securepay.payment.exception.ValidationException;
 import com.securepay.payment.model.PaymentRequest;
 import com.securepay.payment.model.PaymentResponse;
@@ -9,7 +10,7 @@ import com.securepay.payment.repository.TransactionRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.env.Environment;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -73,23 +74,40 @@ public class TransactionSagaService {
         this.currency = environment.getProperty("PAYMENT_CURRENCY", "INR");
     }
 
-    public PaymentResponse processPayment(PaymentRequest request) {
+    /**
+     * @param idempotencyKeyHeader value of the Idempotency-Key header; falls back to the body's correlationId.
+     *                             One key = at most one financial effect. Same key + different payload is rejected.
+     */
+    public PaymentResponse processPayment(PaymentRequest request, String idempotencyKeyHeader) {
         if (request.getFromUserId().equals(request.getToUserId())) {
             throw new ValidationException("Sender and receiver must be different users");
         }
-        String correlationId = request.getCorrelationId();
+        String correlationId = idempotencyKeyHeader != null && !idempotencyKeyHeader.isBlank()
+                ? idempotencyKeyHeader.trim() : request.getCorrelationId();
         if (correlationId == null || correlationId.isBlank()) {
-            correlationId = "corr-" + java.util.UUID.randomUUID();
+            throw new ValidationException("An Idempotency-Key header (or correlationId) is required");
+        }
+        if (!PaymentIdempotency.isValidKey(correlationId)) {
+            throw new ValidationException("Idempotency-Key must be 1-100 characters of letters, digits, '.', '_', ':' or '-'");
         }
         request.setCorrelationId(correlationId);
+        String fingerprint = PaymentIdempotency.fingerprint(request.getFromUserId(), request.getToUserId(), request.getAmount());
 
         Transaction transaction = transactionRepository.findByCorrelationId(correlationId)
-                .orElseGet(() -> createTransaction(request));
+                .orElseGet(() -> createTransaction(request, fingerprint));
+
+        // Covers both a plain retry and the loser of a concurrent insert race (both re-read the winner's row).
+        if (transaction.getRequestFingerprint() != null && !transaction.getRequestFingerprint().equals(fingerprint)) {
+            throw new IdempotencyConflictException("Idempotency-Key '" + correlationId
+                    + "' was already used with a different payment payload");
+        }
 
         if (isFinalState(transaction.getState())) {
             logger.info("Replay for correlationId={} returning txnId={} state={}",
                     correlationId, transaction.getId(), transaction.getState());
-            return response(transaction, correlationId, "Idempotent replay returned existing status", null, null);
+            PaymentResponse replay = response(transaction, correlationId, "Idempotent replay returned existing status", null, null);
+            replay.setReplayed(true);
+            return replay;
         }
 
         logger.info("Processing payment txnId={} from={} to={} amount={} correlationId={}",
@@ -131,13 +149,16 @@ public class TransactionSagaService {
                 .reduce("", (acc, item) -> acc + item + "\n");
     }
 
-    private Transaction createTransaction(PaymentRequest request) {
+    private Transaction createTransaction(PaymentRequest request, String fingerprint) {
         String correlationId = request.getCorrelationId();
         try {
-            return transactionRepository.save(new Transaction(request.getFromUserId(), request.getToUserId(),
-                    request.getAmount(), correlationId));
-        } catch (DataIntegrityViolationException race) {
-            // A concurrent request with the same correlationId inserted first.
+            Transaction created = new Transaction(request.getFromUserId(), request.getToUserId(),
+                    request.getAmount(), correlationId);
+            created.setRequestFingerprint(fingerprint);
+            return transactionRepository.save(created);
+        } catch (DataAccessException race) {
+            // A concurrent request with the same key inserted first: duplicate-key, or the loser of a
+            // gap-lock deadlock on the unique index. Either way, adopt the winner's row if it exists.
             return transactionRepository.findByCorrelationId(correlationId).orElseThrow(() -> race);
         }
     }

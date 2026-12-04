@@ -9,6 +9,7 @@ public class PaymentResponse {
     private BigDecimal fromUserBalance;      // Balance of sender after transaction
     private BigDecimal toUserBalance;        // Balance of receiver after transaction
     private String correlationId;        // For idempotency tracking
+    private boolean replayed;            // true when an earlier final result is returned for a repeated key
 
     public PaymentResponse() {
     }
@@ -74,5 +75,13 @@ public class PaymentResponse {
 
     public void setCorrelationId(String correlationId) {
         this.correlationId = correlationId;
+    }
+
+    public boolean isReplayed() {
+        return replayed;
+    }
+
+    public void setReplayed(boolean replayed) {
+        this.replayed = replayed;
     }
 }

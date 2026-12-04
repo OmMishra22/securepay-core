@@ -21,6 +21,9 @@ public class Transaction {
     private TransactionState state;
     private String correlationId;
     private String failureReason;
+
+    @jakarta.persistence.Column(length = 64)
+    private String requestFingerprint;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -83,6 +86,14 @@ public class Transaction {
 
     public void setCorrelationId(String correlationId) {
         this.correlationId = correlationId;
+    }
+
+    public String getRequestFingerprint() {
+        return requestFingerprint;
+    }
+
+    public void setRequestFingerprint(String requestFingerprint) {
+        this.requestFingerprint = requestFingerprint;
     }
 
     public String getFailureReason() {

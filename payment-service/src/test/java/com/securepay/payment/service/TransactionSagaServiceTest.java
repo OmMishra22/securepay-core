@@ -1,5 +1,6 @@
 package com.securepay.payment.service;
 
+import com.securepay.payment.exception.IdempotencyConflictException;
 import com.securepay.payment.exception.ValidationException;
 import com.securepay.payment.model.PaymentRequest;
 import com.securepay.payment.model.PaymentResponse;
@@ -80,7 +81,7 @@ class TransactionSagaServiceTest {
         when(rest.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenReturn(ResponseEntity.ok(new LedgerAccount(11L, new BigDecimal("89.90"))));
 
-        PaymentResponse response = service.processPayment(request("10.10"));
+        PaymentResponse response = service.processPayment(request("10.10"), null);
 
         assertThat(response.getStatus()).isEqualTo("CREDITED");
         assertThat(response.getFromUserBalance()).isEqualByComparingTo("89.90");
@@ -103,7 +104,7 @@ class TransactionSagaServiceTest {
                         new HttpHeaders(), "{\"errorCode\":\"INSUFFICIENT_FUNDS\"}".getBytes(StandardCharsets.UTF_8),
                         StandardCharsets.UTF_8));
 
-        PaymentResponse response = service.processPayment(request("500"));
+        PaymentResponse response = service.processPayment(request("500"), null);
 
         assertThat(response.getStatus()).isEqualTo("FAILED");
         assertThat(response.getMessage()).contains("422").contains("INSUFFICIENT_FUNDS");
@@ -117,7 +118,7 @@ class TransactionSagaServiceTest {
         when(rest.postForObject(argThat(path("/ledger/journals")), any(HttpEntity.class), eq(String.class)))
                 .thenThrow(new ResourceAccessException("Read timed out"));
 
-        PaymentResponse response = service.processPayment(request("10"));
+        PaymentResponse response = service.processPayment(request("10"), null);
 
         assertThat(response.getStatus()).isEqualTo("INITIATED");
         assertThat(response.getMessage()).contains("unknown");
@@ -131,7 +132,7 @@ class TransactionSagaServiceTest {
         when(rest.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenThrow(new ResourceAccessException("connection refused"));
 
-        PaymentResponse response = service.processPayment(request("10"));
+        PaymentResponse response = service.processPayment(request("10"), null);
 
         assertThat(response.getStatus()).isEqualTo("CREDITED");
         assertThat(response.getFromUserBalance()).isNull();
@@ -142,7 +143,7 @@ class TransactionSagaServiceTest {
     void selfTransferIsRejected() {
         PaymentRequest r = request("10");
         r.setToUserId(1L);
-        assertThatThrownBy(() -> service.processPayment(r)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> service.processPayment(r, null)).isInstanceOf(ValidationException.class);
         verifyNoInteractions(rest);
     }
 
@@ -153,7 +154,7 @@ class TransactionSagaServiceTest {
         done.setState(TransactionState.CREDITED);
         when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(done));
 
-        PaymentResponse response = service.processPayment(request("10"));
+        PaymentResponse response = service.processPayment(request("10"), null);
 
         assertThat(response.getTransactionId()).isEqualTo(5L);
         assertThat(response.getStatus()).isEqualTo("CREDITED");
@@ -161,15 +162,75 @@ class TransactionSagaServiceTest {
     }
 
     @Test
-    void generatedCorrelationIdIsStoredAndReturned() {
+    void missingIdempotencyKeyIsRejectedBeforeAnyWork() {
         PaymentRequest r = request("10");
         r.setCorrelationId(null);
+        assertThatThrownBy(() -> service.processPayment(r, null)).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> service.processPayment(r, "  ")).isInstanceOf(ValidationException.class);
+        assertThatThrownBy(() -> service.processPayment(r, "bad key!")).isInstanceOf(ValidationException.class);
+        verifyNoInteractions(rest);
+        verify(repo, never()).save(any());
+    }
+
+    @Test
+    void headerKeyWinsOverBodyCorrelationIdAndFingerprintIsStored() {
         when(rest.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenReturn(ResponseEntity.ok(new LedgerAccount(11L, BigDecimal.ONE)));
-        PaymentResponse response = service.processPayment(r);
+
+        PaymentResponse response = service.processPayment(request("10"), "hdr-key-1");
+
+        assertThat(response.getCorrelationId()).isEqualTo("hdr-key-1");
+        verify(repo).findByCorrelationId("hdr-key-1");
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
         verify(repo, atLeastOnce()).save(saved.capture());
-        assertThat(response.getCorrelationId()).isNotBlank()
-                .isEqualTo(saved.getAllValues().get(0).getCorrelationId());
+        assertThat(saved.getAllValues().get(0).getCorrelationId()).isEqualTo("hdr-key-1");
+        assertThat(saved.getAllValues().get(0).getRequestFingerprint())
+                .isEqualTo(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
+    }
+
+    @Test
+    void sameKeyWithDifferentPayloadIsRejectedWithoutTouchingTheLedger() {
+        Transaction done = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
+        done.setId(5L);
+        done.setState(TransactionState.CREDITED);
+        done.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
+        when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(done));
+
+        assertThatThrownBy(() -> service.processPayment(request("11"), null))
+                .isInstanceOf(IdempotencyConflictException.class).hasMessageContaining("corr-1");
+        verifyNoInteractions(rest);
+    }
+
+    @Test
+    void sameKeyWithEquivalentAmountFormattingIsAReplayWithReplayedFlag() {
+        Transaction done = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
+        done.setId(5L);
+        done.setState(TransactionState.CREDITED);
+        done.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
+        when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(done));
+
+        PaymentResponse response = service.processPayment(request("10.00"), null);
+
+        assertThat(response.isReplayed()).isTrue();
+        assertThat(response.getTransactionId()).isEqualTo(5L);
+        verifyNoInteractions(rest);
+    }
+
+    @Test
+    void retryOfAnInFlightTransactionReusesItAndPostsTheSameLedgerReference() {
+        Transaction pending = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
+        pending.setId(9L);
+        pending.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
+        when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(pending));
+        when(rest.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(LedgerAccount.class)))
+                .thenReturn(ResponseEntity.ok(new LedgerAccount(11L, BigDecimal.ONE)));
+
+        PaymentResponse response = service.processPayment(request("10"), null);
+
+        assertThat(response.getStatus()).isEqualTo("CREDITED");
+        ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(rest).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
+        assertThat(captor.getValue().getBody().get("reference")).isEqualTo("PAYMENT:9");
+        verify(repo, never()).save(argThat((Transaction t) -> t.getId() == null));
     }
 }
