@@ -1,0 +1,39 @@
+server:
+  port: 8080
+
+spring:
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DATABASE}
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    show-sql: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+auth:
+  issuer: ${AUTH_ISSUER:securepay-auth}
+  access-token-ttl: ${AUTH_ACCESS_TTL:10m}
+  refresh-token-ttl: ${AUTH_REFRESH_TTL:7d}
+  max-failed-attempts: ${AUTH_MAX_FAILED_ATTEMPTS:5}
+  lock-duration: ${AUTH_LOCK_DURATION:15m}
+  keys:
+    private-key-pem: ${AUTH_JWT_PRIVATE_KEY:}
+    public-key-pem: ${AUTH_JWT_PUBLIC_KEY:}
+  bootstrap:
+    admin-username: ${AUTH_BOOTSTRAP_ADMIN_USERNAME:}
+    admin-password: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:}
+    admin-email: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:}
