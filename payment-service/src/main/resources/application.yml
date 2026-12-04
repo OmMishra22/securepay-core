@@ -7,9 +7,26 @@ spring:
     username: ${MYSQL_USER}
     password: ${MYSQL_PASSWORD}
   jpa:
+    open-in-view: false
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: none
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+# Saga recovery (Phase 2). Overridable via environment, e.g. SAGA_RETRY_MAX_ATTEMPTS.
+saga:
+  recovery:
+    enabled: true
+    interval-ms: 5000
+    batch-size: 20
+    min-age-seconds: 15
+  retry:
+    max-attempts: 5
+    base-delay-ms: 2000
+    max-delay-ms: 300000
+  lease-seconds: 60

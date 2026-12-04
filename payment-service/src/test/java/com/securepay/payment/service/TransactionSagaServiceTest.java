@@ -6,7 +6,10 @@ import com.securepay.payment.model.PaymentRequest;
 import com.securepay.payment.model.PaymentResponse;
 import com.securepay.payment.model.Transaction;
 import com.securepay.payment.model.TransactionState;
+import com.securepay.payment.model.SagaEvent;
+import com.securepay.payment.repository.SagaEventRepository;
 import com.securepay.payment.repository.TransactionRepository;
+import org.springframework.transaction.PlatformTransactionManager;
 import com.securepay.payment.service.TransactionSagaService.LedgerAccount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +41,8 @@ import static org.mockito.Mockito.*;
 class TransactionSagaServiceTest {
 
     private TransactionRepository repo;
+    private SagaEventRepository events;
+    private final java.util.Map<Long, Transaction> db = new java.util.HashMap<>();
     private RestTemplate rest;
     private TransactionSagaService service;
 
@@ -45,15 +50,22 @@ class TransactionSagaServiceTest {
     void setUp() {
         repo = mock(TransactionRepository.class);
         rest = mock(RestTemplate.class);
-        when(repo.findByCorrelationId(any())).thenReturn(Optional.empty());
+        when(repo.findByCorrelationId(any())).thenAnswer(inv -> db.values().stream()
+                .filter(t -> inv.getArgument(0).equals(t.getCorrelationId())).findFirst());
         when(repo.save(any(Transaction.class))).thenAnswer(inv -> {
             Transaction t = inv.getArgument(0);
             if (t.getId() == null) t.setId(7L);
+            db.put(t.getId(), t);
             return t;
         });
+        when(repo.claim(any(), any(), any())).thenReturn(1);
+        when(repo.findById(any())).thenAnswer(inv -> Optional.ofNullable(db.get(inv.getArgument(0, Long.class))));
+        events = mock(SagaEventRepository.class);
+        when(events.save(any(SagaEvent.class))).thenAnswer(inv -> inv.getArgument(0));
         MockEnvironment env = new MockEnvironment()
-                .withProperty("LEDGER_URL", "http://ledger").withProperty("NOTIFICATION_URL", "http://notif");
-        service = new TransactionSagaService(repo, rest, env);
+                .withProperty("LEDGER_URL", "http://ledger").withProperty("NOTIFICATION_URL", "http://notif")
+                .withProperty("saga.retry.max-attempts", "3");
+        service = new TransactionSagaService(repo, new SagaStore(repo, events, mock(PlatformTransactionManager.class)), rest, env);
         // account opening: user 1 -> ledger account 11, user 2 -> ledger account 22
         when(rest.postForObject(argThat(path("/ledger/accounts")), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenAnswer(inv -> {
@@ -83,7 +95,7 @@ class TransactionSagaServiceTest {
 
         PaymentResponse response = service.processPayment(request("10.10"), null);
 
-        assertThat(response.getStatus()).isEqualTo("CREDITED");
+        assertThat(response.getStatus()).isEqualTo("COMPLETED");
         assertThat(response.getFromUserBalance()).isEqualByComparingTo("89.90");
         ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(rest, times(1)).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
@@ -120,7 +132,7 @@ class TransactionSagaServiceTest {
 
         PaymentResponse response = service.processPayment(request("10"), null);
 
-        assertThat(response.getStatus()).isEqualTo("INITIATED");
+        assertThat(response.getStatus()).isEqualTo("POSTING");
         assertThat(response.getMessage()).contains("unknown");
         ArgumentCaptor<Transaction> saved = ArgumentCaptor.forClass(Transaction.class);
         verify(repo, atLeastOnce()).save(saved.capture());
@@ -134,7 +146,7 @@ class TransactionSagaServiceTest {
 
         PaymentResponse response = service.processPayment(request("10"), null);
 
-        assertThat(response.getStatus()).isEqualTo("CREDITED");
+        assertThat(response.getStatus()).isEqualTo("COMPLETED");
         assertThat(response.getFromUserBalance()).isNull();
         assertThat(response.getToUserBalance()).isNull();
     }
@@ -151,13 +163,13 @@ class TransactionSagaServiceTest {
     void finalTransactionIsReplayedWithoutTouchingTheLedger() {
         Transaction done = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
         done.setId(5L);
-        done.setState(TransactionState.CREDITED);
+        done.setState(TransactionState.COMPLETED);
         when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(done));
 
         PaymentResponse response = service.processPayment(request("10"), null);
 
         assertThat(response.getTransactionId()).isEqualTo(5L);
-        assertThat(response.getStatus()).isEqualTo("CREDITED");
+        assertThat(response.getStatus()).isEqualTo("COMPLETED");
         verifyNoInteractions(rest);
     }
 
@@ -192,7 +204,7 @@ class TransactionSagaServiceTest {
     void sameKeyWithDifferentPayloadIsRejectedWithoutTouchingTheLedger() {
         Transaction done = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
         done.setId(5L);
-        done.setState(TransactionState.CREDITED);
+        done.setState(TransactionState.COMPLETED);
         done.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
         when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(done));
 
@@ -205,7 +217,7 @@ class TransactionSagaServiceTest {
     void sameKeyWithEquivalentAmountFormattingIsAReplayWithReplayedFlag() {
         Transaction done = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
         done.setId(5L);
-        done.setState(TransactionState.CREDITED);
+        done.setState(TransactionState.COMPLETED);
         done.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
         when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(done));
 
@@ -222,15 +234,73 @@ class TransactionSagaServiceTest {
         pending.setId(9L);
         pending.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
         when(repo.findByCorrelationId("corr-1")).thenReturn(Optional.of(pending));
+        db.put(9L, pending);
         when(rest.exchange(any(URI.class), eq(HttpMethod.GET), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenReturn(ResponseEntity.ok(new LedgerAccount(11L, BigDecimal.ONE)));
 
         PaymentResponse response = service.processPayment(request("10"), null);
 
-        assertThat(response.getStatus()).isEqualTo("CREDITED");
+        assertThat(response.getStatus()).isEqualTo("COMPLETED");
         ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(rest).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
         assertThat(captor.getValue().getBody().get("reference")).isEqualTo("PAYMENT:9");
         verify(repo, never()).save(argThat((Transaction t) -> t.getId() == null));
+    }
+
+    @Test
+    void unknownOutcomesBackOffThenGoToManualReviewNeverFailed() {
+        when(rest.postForObject(argThat(path("/ledger/journals")), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new ResourceAccessException("Read timed out"));
+
+        PaymentResponse first = service.processPayment(request("10"), null);
+        Transaction t = db.get(first.getTransactionId());
+        assertThat(t.getState()).isEqualTo(TransactionState.POSTING);
+        assertThat(t.getAttemptCount()).isEqualTo(1);
+        assertThat(t.getNextAttemptAt()).isAfter(java.time.Instant.now());
+        assertThat(t.getLeaseUntil()).isNull();
+
+        service.processPayment(request("10"), null);
+        PaymentResponse third = service.processPayment(request("10"), null);
+
+        assertThat(third.getStatus()).isEqualTo("MANUAL_REVIEW");
+        assertThat(db.get(7L).getAttemptCount()).isEqualTo(3);
+        assertThat(db.values()).noneMatch(x -> x.getState() == TransactionState.FAILED);
+    }
+
+    @Test
+    void recoveryWorkerCompletesAPostingPaymentUsingTheSameLedgerReference() {
+        Transaction stuck = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
+        stuck.setId(9L);
+        stuck.setState(TransactionState.POSTING);
+        db.put(9L, stuck);
+        when(repo.findDueIds(any(), any(), any(), any())).thenReturn(List.of(9L));
+
+        int n = service.recoverDue(10, java.time.Duration.ZERO);
+
+        assertThat(n).isEqualTo(1);
+        assertThat(db.get(9L).getState()).isEqualTo(TransactionState.COMPLETED);
+        ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(rest).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
+        assertThat(captor.getValue().getBody().get("reference")).isEqualTo("PAYMENT:9");
+    }
+
+    @Test
+    void paymentHeldByAnotherExecutorIsNotPostedTwice() {
+        when(repo.claim(any(), any(), any())).thenReturn(0);
+
+        PaymentResponse response = service.processPayment(request("10"), null);
+
+        assertThat(response.getMessage()).contains("being processed");
+        verify(rest, never()).postForObject(argThat(path("/ledger/journals")), any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
+    void historyRowIsWrittenForEveryTransitionOnTheHappyPath() {
+        service.processPayment(request("10"), null);
+
+        ArgumentCaptor<SagaEvent> captor = ArgumentCaptor.forClass(SagaEvent.class);
+        verify(events, atLeast(3)).save(captor.capture());
+        assertThat(captor.getAllValues()).extracting(SagaEvent::getToState)
+                .containsExactly(TransactionState.INITIATED, TransactionState.POSTING, TransactionState.COMPLETED);
     }
 }

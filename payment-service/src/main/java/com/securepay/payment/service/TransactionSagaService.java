@@ -23,21 +23,21 @@ import org.springframework.web.client.RestTemplate;
 
 import java.math.BigDecimal;
 import java.net.URI;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Payment orchestration. The money movement is ONE atomic, idempotent ledger journal
- * (reference = PAYMENT:{transactionId}), so there is no half-done debit to compensate.
+ * Payment orchestration with a persistent state machine (see {@link TransactionState}).
+ * The money movement is ONE atomic, idempotent ledger journal (reference = PAYMENT:{transactionId}).
  *
- * Outcome handling:
- *  - 2xx from the ledger        -> posted; transaction becomes CREDITED (final success).
- *  - 4xx from the ledger        -> confirmed rejection, nothing was posted; transaction becomes FAILED.
- *  - timeout / 5xx / I/O error  -> UNKNOWN outcome. The transaction stays INITIATED and is NOT failed;
- *                                  retrying with the same correlationId re-posts the same reference, which the
- *                                  ledger applies at most once. (Automatic recovery worker: Phase 2.)
- *
+ * - The state is persisted (with a history row) BEFORE the remote call, so a crash never loses track of it.
+ * - 2xx: COMPLETED. 4xx: confirmed rejection, nothing posted, FAILED.
+ * - timeout / 5xx / I/O: UNKNOWN outcome. Never failed: stays POSTING with a backoff schedule; the recovery
+ *   worker (or a client retry) re-posts the same reference, which the ledger applies at most once. After the
+ *   retry budget is exhausted the payment goes to MANUAL_REVIEW, never to FAILED.
+ * - A lease (lease_until, atomic claim) guarantees a single executor per payment across threads/instances.
  * No database transaction is held open around remote calls.
  */
 @Service
@@ -49,6 +49,7 @@ public class TransactionSagaService {
     }
 
     private final TransactionRepository transactionRepository;
+    private final SagaStore store;
     private final RestTemplate restTemplate;
     private final String ledgerUrl;
     private final String notificationUrl;
@@ -58,11 +59,15 @@ public class TransactionSagaService {
     private final String notificationUser;
     private final String notificationPassword;
     private final String currency;
+    private final RetryPolicy retryPolicy;
+    private final Duration lease;
 
     public TransactionSagaService(TransactionRepository transactionRepository,
+                                  SagaStore store,
                                   RestTemplate restTemplate,
                                   Environment environment) {
         this.transactionRepository = transactionRepository;
+        this.store = store;
         this.restTemplate = restTemplate;
         this.ledgerUrl = environment.getProperty("LEDGER_URL", "http://ledger-service:8080");
         this.notificationUrl = environment.getProperty("NOTIFICATION_URL", "http://notification-service:8080");
@@ -72,6 +77,11 @@ public class TransactionSagaService {
         this.notificationUser = environment.getProperty("NOTIFICATION_USER", "notification");
         this.notificationPassword = environment.getProperty("NOTIFICATION_PASSWORD", "notification-password");
         this.currency = environment.getProperty("PAYMENT_CURRENCY", "INR");
+        this.retryPolicy = new RetryPolicy(
+                environment.getProperty("saga.retry.max-attempts", Integer.class, 5),
+                Duration.ofMillis(environment.getProperty("saga.retry.base-delay-ms", Long.class, 2000L)),
+                Duration.ofMillis(environment.getProperty("saga.retry.max-delay-ms", Long.class, 300000L)));
+        this.lease = Duration.ofSeconds(environment.getProperty("saga.lease-seconds", Long.class, 60L));
     }
 
     /**
@@ -102,7 +112,7 @@ public class TransactionSagaService {
                     + "' was already used with a different payment payload");
         }
 
-        if (isFinalState(transaction.getState())) {
+        if (!transaction.getState().isExecutable()) {
             logger.info("Replay for correlationId={} returning txnId={} state={}",
                     correlationId, transaction.getId(), transaction.getState());
             PaymentResponse replay = response(transaction, correlationId, "Idempotent replay returned existing status", null, null);
@@ -110,35 +120,108 @@ public class TransactionSagaService {
             return replay;
         }
 
-        logger.info("Processing payment txnId={} from={} to={} amount={} correlationId={}",
-                transaction.getId(), transaction.getFromUserId(), transaction.getToUserId(),
-                transaction.getAmount(), correlationId);
+        Transaction leased = lease(transaction.getId());
+        if (leased == null) {
+            logger.info("txnId={} is being processed by another executor", transaction.getId());
+            return response(transaction, correlationId,
+                    "Payment is being processed; retry with the same Idempotency-Key to read the outcome", null, null);
+        }
+        if (!leased.getState().isExecutable()) {
+            store.release(leased.getId());
+            PaymentResponse replay = response(leased, correlationId, "Idempotent replay returned existing status", null, null);
+            replay.setReplayed(true);
+            return replay;
+        }
+        return run(leased, true);
+    }
 
+    /** Recovery entry point: resumes every executable payment whose retry time has come. Returns how many ran. */
+    public int recoverDue(int batchSize, Duration minAge) {
+        int processed = 0;
+        for (Long id : store.dueIds(batchSize, minAge)) {
+            try {
+                Transaction leased = lease(id);
+                if (leased != null) {
+                    if (leased.getState().isExecutable()) {
+                        run(leased, false);
+                        processed++;
+                    } else {
+                        store.release(id);
+                    }
+                }
+            } catch (RuntimeException e) {
+                logger.error("Recovery of txnId={} failed; the lease will expire and it will be retried: {}", id, e.toString());
+            }
+        }
+        return processed;
+    }
+
+    /** Atomically claims the payment and returns a fresh copy, or null if someone else holds it. */
+    private Transaction lease(Long id) {
+        if (!store.claim(id, lease)) {
+            return null;
+        }
+        Transaction fresh = store.reload(id).orElse(null);
+        if (fresh == null) {
+            store.release(id);
+        }
+        return fresh;
+    }
+
+    private PaymentResponse run(Transaction txn, boolean withBalances) {
+        String correlationId = txn.getCorrelationId();
+        logger.info("Processing payment txnId={} from={} to={} amount={} state={} attempt={}",
+                txn.getId(), txn.getFromUserId(), txn.getToUserId(), txn.getAmount(), txn.getState(), txn.getAttemptCount());
         LedgerAccount from;
         LedgerAccount to;
         try {
-            from = openAccount(transaction.getFromUserId());
-            to = openAccount(transaction.getToUserId());
-            postTransfer(transaction, from, to);
+            if (txn.getState() == TransactionState.INITIATED) {
+                txn = store.transition(txn, TransactionState.POSTING, "POSTING_STARTED", null);
+            }
+            from = openAccount(txn.getFromUserId());
+            to = openAccount(txn.getToUserId());
+            postTransfer(txn, from, to);
         } catch (HttpClientErrorException rejected) {
             // Confirmed rejection: the ledger is atomic, so nothing was posted.
-            return fail(transaction, correlationId, describe(rejected));
+            return fail(txn, correlationId, describe(rejected));
         } catch (RestClientException unknown) {
-            // Timeout / 5xx / connection loss: the posting may or may not have happened. Do NOT fail.
-            logger.warn("Unknown ledger outcome for txnId={}: {}", transaction.getId(), unknown.getMessage());
-            return response(transaction, correlationId,
-                    "Outcome unknown; retry with the same correlationId to complete safely", null, null);
+            return unknownOutcome(txn, correlationId, unknown);
         }
 
-        transaction.setState(TransactionState.CREDITED);
-        transaction.setUpdatedAt(Instant.now());
-        transactionRepository.save(transaction);
-        sendNotification(transaction, "Payment completed for transaction " + transaction.getId());
+        clearSchedule(txn);
+        txn = store.transition(txn, TransactionState.COMPLETED, "LEDGER_POSTED", "journal PAYMENT:" + txn.getId());
+        sendNotification(txn, "Payment completed for transaction " + txn.getId());
+        BigDecimal fromBalance = withBalances ? balanceOrNull(from.id()) : null;
+        BigDecimal toBalance = withBalances ? balanceOrNull(to.id()) : null;
+        logger.info("Payment completed txnId={}", txn.getId());
+        return response(txn, correlationId, "Payment completed successfully", fromBalance, toBalance);
+    }
 
-        BigDecimal fromBalance = balanceOrNull(from.id());
-        BigDecimal toBalance = balanceOrNull(to.id());
-        logger.info("Payment completed txnId={}", transaction.getId());
-        return response(transaction, correlationId, "Payment completed successfully", fromBalance, toBalance);
+    private PaymentResponse unknownOutcome(Transaction txn, String correlationId, RestClientException cause) {
+        logger.warn("Unknown ledger outcome for txnId={}: {}", txn.getId(), cause.getMessage());
+        int failedAttempts = txn.getAttemptCount() + 1;
+        txn.setAttemptCount(failedAttempts);
+        txn.setLastError(cause.getClass().getSimpleName() + ": " + cause.getMessage());
+        txn.setLeaseUntil(null);
+        if (retryPolicy.exhausted(failedAttempts)) {
+            txn.setNextAttemptAt(null);
+            txn = store.transition(txn, TransactionState.MANUAL_REVIEW, "RETRIES_EXHAUSTED",
+                    "Ledger outcome still unknown after " + failedAttempts + " attempts; verify journal PAYMENT:" + txn.getId());
+            return response(txn, correlationId,
+                    "Outcome unknown after repeated attempts; payment moved to manual review. No funds are assumed moved or lost.",
+                    null, null);
+        }
+        Duration delay = retryPolicy.delayAfter(failedAttempts);
+        txn.setNextAttemptAt(Instant.now().plus(delay));
+        txn = store.record(txn, "RETRY_SCHEDULED", "attempt " + failedAttempts + " unknown; next in " + delay.toSeconds() + "s");
+        return response(txn, correlationId,
+                "Outcome unknown; retry scheduled automatically, or repeat the request with the same Idempotency-Key", null, null);
+    }
+
+    private static void clearSchedule(Transaction txn) {
+        txn.setLeaseUntil(null);
+        txn.setNextAttemptAt(null);
+        txn.setLastError(null);
     }
 
     public String getHistory(Long userId) {
@@ -155,7 +238,7 @@ public class TransactionSagaService {
             Transaction created = new Transaction(request.getFromUserId(), request.getToUserId(),
                     request.getAmount(), correlationId);
             created.setRequestFingerprint(fingerprint);
-            return transactionRepository.save(created);
+            return store.create(created);
         } catch (DataAccessException race) {
             // A concurrent request with the same key inserted first: duplicate-key, or the loser of a
             // gap-lock deadlock on the unique index. Either way, adopt the winner's row if it exists.
@@ -204,10 +287,9 @@ public class TransactionSagaService {
     }
 
     private PaymentResponse fail(Transaction txn, String correlationId, String reason) {
-        txn.setState(TransactionState.FAILED);
+        clearSchedule(txn);
         txn.setFailureReason(reason.length() > 250 ? reason.substring(0, 250) : reason);
-        txn.setUpdatedAt(Instant.now());
-        transactionRepository.save(txn);
+        txn = store.transition(txn, TransactionState.FAILED, "LEDGER_REJECTED", reason);
         sendNotification(txn, "Payment failed: " + reason);
         logger.warn("Payment rejected txnId={} reason={}", txn.getId(), reason);
         return response(txn, correlationId, reason, null, null);
@@ -242,9 +324,5 @@ public class TransactionSagaService {
         headers.setBasicAuth(user, password);
         headers.setContentType(MediaType.APPLICATION_JSON);
         return headers;
-    }
-
-    private boolean isFinalState(TransactionState state) {
-        return state == TransactionState.CREDITED || state == TransactionState.FAILED || state == TransactionState.REVERSED;
     }
 }
