@@ -38,7 +38,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class PostingServiceIntegrationTest {
 
     @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0");
+    // MySQL 8 enables binary logging by default, and then CREATE TRIGGER needs SUPER unless the server trusts
+    // function creators (error 1419). The Testcontainers user is not SUPER. Our triggers are deterministic
+    // (SIGNAL only), so this is safe; the same flag is set in docker-compose for least-privilege DB users.
+    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0")
+            .withCommand("mysqld", "--log-bin-trust-function-creators=1");
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
