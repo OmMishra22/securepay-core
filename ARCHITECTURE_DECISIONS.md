@@ -32,3 +32,6 @@ Accounts are locked (id order) before the reference lookup so a concurrent dupli
 
 ## Open decision
 Spring Boot upgrade target (3.3.x/3.4.x on Java 17) to be fixed at the start of Phase 1.1, once Maven resolution is available to verify it.
+
+## ADR-011: Saga state mapping, leases and compensation policy
+Generic saga steps DEBIT_PENDING/DEBITED/CREDIT_PENDING collapse into POSTING because the ledger posts debit and credit in one atomic journal; CREDITED is renamed COMPLETED. State is persisted (with an append-only `saga_events` row, one local transaction) before every remote call. A DB lease (`lease_until`, atomic conditional UPDATE) guarantees one executor per payment across threads and instances; expired leases make crashed executors recoverable. Unknown outcomes back off exponentially (bounded) and end in MANUAL_REVIEW, never FAILED. Compensation = the ledger's idempotent reversal journal (original journal untouched). A confirmed ledger refusal of a reversal (e.g. recipient already spent the funds) goes to MANUAL_REVIEW for an operator, never silently dropped or forced. Operator retry resumes the stuck step from saga history.

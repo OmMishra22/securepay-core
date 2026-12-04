@@ -25,6 +25,8 @@ public class Transaction {
     private Instant leaseUntil;
     @jakarta.persistence.Column(length = 500)
     private String lastError;
+    @jakarta.persistence.Column(length = 200)
+    private String compensationReason;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -131,4 +133,6 @@ public class Transaction {
     public void setLastError(String lastError) {
         this.lastError = lastError != null && lastError.length() > 500 ? lastError.substring(0, 500) : lastError;
     }
+    public String getCompensationReason() { return compensationReason; }
+    public void setCompensationReason(String compensationReason) { this.compensationReason = compensationReason; }
 }

@@ -319,7 +319,7 @@ Content-Type: application/json
 # Success Response (200 OK)
 {
   "transactionId": 501,
-  "status": "CREDITED",
+  "status": "COMPLETED",
   "message": "Payment completed successfully",
   "fromUserBalance": 899.50,
   "toUserBalance": 2100.50,
@@ -360,8 +360,8 @@ Content-Type: application/json
 GET /users/{userId}/history
 
 # Success Response (200 OK)
-501 CREDITED 1 -> 2 $100.50
-502 CREDITED 1 -> 3 $250.00
+501 COMPLETED 1 -> 2 $100.50
+502 COMPLETED 1 -> 3 $250.00
 ...
 ```
 
@@ -417,7 +417,7 @@ POST /users/1/payments
   "amount": 100.00,
   "correlationId": "payment-001"
 }
-# Response: CREDITED, balance updated
+# Response: COMPLETED, balance updated
 
 # Second request (same correlationId)
 POST /users/1/payments
@@ -426,7 +426,7 @@ POST /users/1/payments
   "amount": 100.00,
   "correlationId": "payment-001"
 }
-# Response: CREDITED, returns cached result (no duplicate charge)
+# Response: COMPLETED, returns cached result (no duplicate charge)
 ```
 
 ---
@@ -489,3 +489,9 @@ GET /users/999
 
 Generated: April 19, 2026
 Version: 1.0
+
+## Payment saga operations (payment-service)
+- `GET /payments/{id}` status, attempts, next retry, last error; `GET /payments/{id}/events` append-only transition history.
+- `POST /payments/{id}/reverse` `{"reason": "..."}`: reverses a COMPLETED payment via the ledger's reversal journal (idempotent). 409 `INVALID_PAYMENT_STATE` otherwise.
+- `POST /payments/{id}/manual-review/retry`: resumes a MANUAL_REVIEW payment at the step that got stuck.
+- States: INITIATED, POSTING, COMPLETED, FAILED, COMPENSATION_PENDING, COMPENSATING, REVERSED, MANUAL_REVIEW. (Access control for these operator endpoints arrives in Phase 3/4: RBAC and maker-checker.)
