@@ -1,6 +1,6 @@
 # PROJECT_PROGRESS
 
-**Current phase:** Phase 1. Unit 1.1 (ledger) merged to main, integration test result still pending. Unit 1.2 (payment + user services on the new ledger API, BigDecimal) WRITTEN, not yet compiled/tested by a real build.
+**Current phase:** Phase 1. Units 1.1 and 1.2 VERIFIED by owner (`mvn clean test` green in ledger, payment, user: 0 failures). Unit 1.3 (payment idempotency) WRITTEN, awaiting owner run.
 **Baseline:** git tag `baseline-pre-transformation` (commit 8fe3922).
 **Last updated:** 2026-12-03
 **Branches:** `transformation/phase-0-audit` (pushed), `transformation/phase-1-ledger` (unit 1.1)
@@ -61,12 +61,18 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 - Run 1: Docker env OK after `docker-java.properties`. Migration V1 failed: my sed corrupted `CURRENT_TIMESTAMP(6)` (fixed, 3767ab8).
 - Run 2: MySQL error 1419 creating triggers: binary logging is on by default in MySQL 8 and the Testcontainers `test` user lacks SUPER. Fix: start the test container with `--log-bin-trust-function-creators=1` (triggers are deterministic SIGNAL-only, so safe) and set the same flag in docker-compose so future least-privilege DB users work. Triggers kept; immutability test unchanged. No Flyway repair needed: the DB is an ephemeral container, and the later "Validate failed" errors were just the half-applied V1 from the same container. For a persistent dev DB that ran the failed V1 (MySQL DDL is not transactional), recreate it: `docker compose down -v`.
 - 2026-12-04 owner run: ledger-service BUILD SUCCESS (rule tests + integration tests incl. concurrency, idempotency, reversal, immutability on real MySQL). payment-service: 6/7 pass; the failure was a missing stub in my test plus a non-null-safe `exchange(...).getBody()` (fixed). user-service did not compile: `UserController.createUser` still called removed `saveUser` (fixed). Lesson: my javac syntax check had hidden "cannot find symbol" errors; use a missing-method listing instead.
-- Awaiting re-run of payment-service and user-service tests.
+- 2026-12-04 later: owner re-run, all three modules BUILD SUCCESS, Failures 0, Errors 0, Skipped 0. Units 1.1 and 1.2 verified (unit + real-MySQL integration for ledger; Mockito unit tests for payment/user).
+
+## Unit 1.3 delivered (branch `transformation/phase-1-3-payment-idempotency`, awaiting owner run)
+- `POST /payments` takes the `Idempotency-Key` header (falls back to body `correlationId`; neither = 400). Key format `[A-Za-z0-9._:-]{1,100}`. Each transaction stores a SHA-256 fingerprint of (from, to, normalised amount; 10 = 10.00). Same key + different payload = 422 `IDEMPOTENCY_KEY_REUSED`. Repeat of a final transaction returns it with `replayed: true` and `Idempotent-Replay: true`; retry of an INITIATED one re-posts the same ledger reference (exactly-once at the ledger). Concurrent duplicate insert (duplicate key or deadlock-loser) adopts the winner's row. Response echoes the key in the `Idempotency-Key` header.
+- user-service forwards header -> correlationId; generates `pay-<uuid>` only when the client sends no key.
+- Pure logic verified here (12 checks). Written, not yet run: updated `TransactionSagaServiceTest`, new `PaymentIdempotencyIntegrationTest` (Testcontainers MySQL, 12 threads same key => 1 transaction row, 1 ledger reference).
+- Known gaps: two concurrent in-flight duplicates may both send the success notification (harmless duplicate message); existing rows without a fingerprint skip the payload check (old dev data only); payment-service still uses `ddl-auto: update` (Flyway for saga tables arrives in Phase 2).
 
 ## Plan
 **Phase 1 remaining**
 - 1.2 (DONE, unverified) payment-service + user-service: BigDecimal everywhere, `@Valid` DTOs, call `/ledger/journals` (one atomic transfer instead of debit then credit), remove 0.0 fallbacks, drop `users.balance`, deposits via journal with deterministic reference, fix hardcoded payment URL/creds.
-- 1.3 Idempotency-Key header + request fingerprint + unique (client, key) in payment-service.
+- 1.3 (DONE, awaiting run) Idempotency-Key header + request fingerprint + unique (client, key) in payment-service.
 - 1.4 End-to-end invariant tests across services.
 **Phase 2** persistent saga (full state set, step history, recovery worker, unknown-outcome handling). Then Phases 3-9 per project instructions.
 
@@ -75,4 +81,4 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 - 2026-12-02 run: integration test could not start (Testcontainers 1.18 vs Docker Engine 29 API minimum 1.44, "Status 400" empty body). Fix: `ledger-service/src/test/resources/docker-java.properties` with `api.version=1.44`; proper fix is Testcontainers >= 1.21.4 with the Boot upgrade. Awaiting re-run.
 
 ## Next recommended task
-On the owner's machine: `git checkout transformation/phase-1-2-money-and-ledger-api`, then `mvn -B test` in each of `ledger-service` (needs Docker; integration test), `payment-service`, `user-service`; paste output. Then unit 1.3 (Idempotency-Key for payments) and 1.4.
+Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`, `mvn clean test` in payment-service (Docker running) and user-service. Then merge phase-1 branches and start Phase 2 (persistent saga: full state set, step history, recovery worker, Flyway for payment-service).
