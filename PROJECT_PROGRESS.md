@@ -89,7 +89,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Dev DB must be recreated (`docker compose down -v`): schema is now Flyway-managed.
 - Next: 2.2 compensation (COMPENSATION_PENDING/COMPENSATING reversal, manual-review endpoints), ADR-011 (state mapping).
 
-## Phase 2.2 — Compensation (branch `transformation/phase-2-2-compensation`) — NOT YET VERIFIED
+## Phase 2.2 — Compensation (PR #5, merged) — VERIFIED (owner: payment-service `mvn clean test` green)
 - payment-service: Flyway V2 (`compensation_reason`), `requestReversal` (COMPLETED -> COMPENSATION_PENDING -> COMPENSATING -> REVERSED via ledger by-reference lookup + `/journals/{id}/reverse`), refusal -> MANUAL_REVIEW, unknown -> backoff, worker also resumes compensation states, `retryManualReview`, endpoints `GET /payments/{id}`, `/events`, `POST /reverse`, `/manual-review/retry`, `InvalidStateException` (409). ADR-011 added. 8 new unit tests.
 - Pending: owner runs `mvn clean test` in payment-service. Phase 2.1 merged (PR #4, verified).
 - Next: Phase 3 (JWT/RBAC, secure admin bootstrap; protect these operator endpoints), then Phase 4 maker-checker for reversals.
