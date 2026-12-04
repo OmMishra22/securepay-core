@@ -1,6 +1,10 @@
 package com.securepay.payment.service;
 
 import com.securepay.payment.exception.IdempotencyConflictException;
+import com.securepay.payment.exception.InvalidStateException;
+import com.securepay.payment.exception.ResourceNotFoundException;
+import com.securepay.payment.model.PaymentView;
+import com.securepay.payment.model.SagaEvent;
 import com.securepay.payment.exception.ValidationException;
 import com.securepay.payment.model.PaymentRequest;
 import com.securepay.payment.model.PaymentResponse;
@@ -142,7 +146,7 @@ public class TransactionSagaService {
             try {
                 Transaction leased = lease(id);
                 if (leased != null) {
-                    if (leased.getState().isExecutable()) {
+                    if (leased.getState().isRecoverable()) {
                         run(leased, false);
                         processed++;
                     } else {
@@ -169,6 +173,9 @@ public class TransactionSagaService {
     }
 
     private PaymentResponse run(Transaction txn, boolean withBalances) {
+        if (txn.getState().isCompensation()) {
+            return compensate(txn);
+        }
         String correlationId = txn.getCorrelationId();
         logger.info("Processing payment txnId={} from={} to={} amount={} state={} attempt={}",
                 txn.getId(), txn.getFromUserId(), txn.getToUserId(), txn.getAmount(), txn.getState(), txn.getAttemptCount());
@@ -222,6 +229,129 @@ public class TransactionSagaService {
         txn.setLeaseUntil(null);
         txn.setNextAttemptAt(null);
         txn.setLastError(null);
+    }
+
+    public PaymentView get(Long id) {
+        return PaymentView.of(find(id));
+    }
+
+    public List<SagaEvent> events(Long id) {
+        find(id);
+        return store.history(id);
+    }
+
+    /**
+     * Reverses a COMPLETED payment through the ledger's own idempotent reversal journal (the original journal
+     * is never modified or deleted). Safe to repeat: an already-requested reversal just continues.
+     */
+    public PaymentView requestReversal(Long id, String reason) {
+        Transaction txn = find(id);
+        if (txn.getState() == TransactionState.COMPLETED) {
+            txn.setCompensationReason(reason);
+            txn.setAttemptCount(0);
+            txn.setNextAttemptAt(null);
+            txn = store.transition(txn, TransactionState.COMPENSATION_PENDING, "REVERSAL_REQUESTED", reason);
+        } else if (!txn.getState().isCompensation() && txn.getState() != TransactionState.REVERSED) {
+            throw new InvalidStateException("Only a COMPLETED payment can be reversed; payment " + id + " is " + txn.getState());
+        }
+        return PaymentView.of(runLeased(txn.getId()));
+    }
+
+    /** Operator retry of a MANUAL_REVIEW payment: resumes whichever step was stuck. The ledger is idempotent. */
+    public PaymentView retryManualReview(Long id) {
+        Transaction txn = find(id);
+        if (txn.getState() != TransactionState.MANUAL_REVIEW) {
+            throw new InvalidStateException("Payment " + id + " is " + txn.getState() + ", not MANUAL_REVIEW");
+        }
+        TransactionState stuckFrom = store.history(id).stream()
+                .filter(e -> e.getToState() == TransactionState.MANUAL_REVIEW)
+                .reduce((first, second) -> second).map(SagaEvent::getFromState).orElse(TransactionState.POSTING);
+        txn.setAttemptCount(0);
+        txn.setNextAttemptAt(null);
+        TransactionState target = stuckFrom == TransactionState.POSTING || stuckFrom == null
+                ? TransactionState.POSTING : TransactionState.COMPENSATION_PENDING;
+        txn = store.transition(txn, target, "OPERATOR_RETRY", null);
+        return PaymentView.of(runLeased(txn.getId()));
+    }
+
+    private Transaction find(Long id) {
+        return transactionRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment " + id + " not found"));
+    }
+
+    private Transaction runLeased(Long id) {
+        Transaction leased = lease(id);
+        if (leased == null) {
+            return find(id); // another executor is already driving it
+        }
+        if (!leased.getState().isRecoverable()) {
+            store.release(id);
+            return leased;
+        }
+        run(leased, false);
+        return find(id);
+    }
+
+    private PaymentResponse compensate(Transaction txn) {
+        String correlationId = txn.getCorrelationId();
+        try {
+            if (txn.getState() == TransactionState.COMPENSATION_PENDING) {
+                txn = store.transition(txn, TransactionState.COMPENSATING, "COMPENSATION_STARTED", null);
+            }
+            Long journalId = findJournalId(txn.getId());
+            reverseJournal(journalId, "Reversal of payment " + txn.getId() + ": " + txn.getCompensationReason());
+        } catch (HttpClientErrorException rejected) {
+            // Confirmed refusal (e.g. recipient already spent the funds): needs a human decision, never silently dropped.
+            clearSchedule(txn);
+            txn.setLastError(describe(rejected));
+            txn = store.transition(txn, TransactionState.MANUAL_REVIEW, "COMPENSATION_REJECTED", describe(rejected));
+            logger.error("Reversal of txnId={} rejected by ledger: {}", txn.getId(), describe(rejected));
+            return response(txn, correlationId, "Reversal rejected by the ledger; moved to manual review", null, null);
+        } catch (RestClientException unknown) {
+            return compensationUnknown(txn, correlationId, unknown);
+        }
+        clearSchedule(txn);
+        txn = store.transition(txn, TransactionState.REVERSED, "LEDGER_REVERSED", "reversal of PAYMENT:" + txn.getId());
+        sendNotification(txn, "Payment " + txn.getId() + " was reversed");
+        return response(txn, correlationId, "Payment reversed", null, null);
+    }
+
+    private PaymentResponse compensationUnknown(Transaction txn, String correlationId, RestClientException cause) {
+        logger.warn("Unknown reversal outcome for txnId={}: {}", txn.getId(), cause.getMessage());
+        int failed = txn.getAttemptCount() + 1;
+        txn.setAttemptCount(failed);
+        txn.setLastError(cause.getClass().getSimpleName() + ": " + cause.getMessage());
+        txn.setLeaseUntil(null);
+        if (retryPolicy.exhausted(failed)) {
+            txn.setNextAttemptAt(null);
+            txn = store.transition(txn, TransactionState.MANUAL_REVIEW, "RETRIES_EXHAUSTED",
+                    "Reversal outcome unknown after " + failed + " attempts; verify the reversal journal for PAYMENT:" + txn.getId());
+            return response(txn, correlationId, "Reversal outcome unknown after repeated attempts; manual review", null, null);
+        }
+        Duration delay = retryPolicy.delayAfter(failed);
+        txn.setNextAttemptAt(Instant.now().plus(delay));
+        txn = store.transition(txn, TransactionState.COMPENSATION_PENDING, "RETRY_SCHEDULED",
+                "attempt " + failed + " unknown; next in " + delay.toSeconds() + "s");
+        return response(txn, correlationId, "Reversal outcome unknown; retry scheduled automatically", null, null);
+    }
+
+    public record LedgerJournal(Long id) {
+    }
+
+    private Long findJournalId(Long transactionId) {
+        ResponseEntity<LedgerJournal> reply = restTemplate.exchange(
+                URI.create(ledgerUrl + "/ledger/journals/by-reference/PAYMENT:" + transactionId),
+                HttpMethod.GET, new HttpEntity<>(jsonHeaders(ledgerUser, ledgerPassword)), LedgerJournal.class);
+        LedgerJournal journal = reply == null ? null : reply.getBody();
+        if (journal == null || journal.id() == null) {
+            throw new RestClientException("Ledger returned no journal for PAYMENT:" + transactionId);
+        }
+        return journal.id();
+    }
+
+    private void reverseJournal(Long journalId, String reason) {
+        restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/journals/" + journalId + "/reverse"),
+                new HttpEntity<>(Map.of("reason", reason), jsonHeaders(ledgerUser, ledgerPassword)), String.class);
     }
 
     public String getHistory(Long userId) {

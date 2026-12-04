@@ -303,4 +303,123 @@ class TransactionSagaServiceTest {
         assertThat(captor.getAllValues()).extracting(SagaEvent::getToState)
                 .containsExactly(TransactionState.INITIATED, TransactionState.POSTING, TransactionState.COMPLETED);
     }
+
+    // ---- compensation (Phase 2.2) ----
+
+    private Transaction stored(long id, TransactionState state) {
+        Transaction t = new Transaction(1L, 2L, new BigDecimal("10"), "corr-" + id);
+        t.setId(id);
+        t.setState(state);
+        db.put(id, t);
+        return t;
+    }
+
+    private void ledgerHasJournal(long journalId) {
+        when(rest.exchange(argThat(path("/ledger/journals/by-reference/PAYMENT:5")), eq(HttpMethod.GET),
+                any(HttpEntity.class), eq(TransactionSagaService.LedgerJournal.class)))
+                .thenReturn(ResponseEntity.ok(new TransactionSagaService.LedgerJournal(journalId)));
+    }
+
+    private static org.mockito.ArgumentMatcher<URI> reversePath(long journalId) {
+        return path("/ledger/journals/" + journalId + "/reverse");
+    }
+
+    @Test
+    void reversingACompletedPaymentUsesTheLedgerReversalAndEndsReversed() {
+        stored(5, TransactionState.COMPLETED);
+        ledgerHasJournal(77);
+
+        var view = service.requestReversal(5L, "customer dispute");
+
+        assertThat(view.state()).isEqualTo("REVERSED");
+        assertThat(view.compensationReason()).isEqualTo("customer dispute");
+        verify(rest, times(1)).postForObject(argThat(reversePath(77)), any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
+    void ledgerRefusingTheReversalGoesToManualReviewNotReversedNorFailed() {
+        stored(5, TransactionState.COMPLETED);
+        ledgerHasJournal(77);
+        when(rest.postForObject(argThat(reversePath(77)), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(HttpClientErrorException.create(HttpStatus.UNPROCESSABLE_ENTITY, "Unprocessable",
+                        new HttpHeaders(), "{\"errorCode\":\"INSUFFICIENT_FUNDS\"}".getBytes(StandardCharsets.UTF_8),
+                        StandardCharsets.UTF_8));
+
+        var view = service.requestReversal(5L, "dispute");
+
+        assertThat(view.state()).isEqualTo("MANUAL_REVIEW");
+        assertThat(view.lastError()).contains("INSUFFICIENT_FUNDS");
+    }
+
+    @Test
+    void reversalTimeoutIsUnknownAndRetriedNotAssumedFailed() {
+        stored(5, TransactionState.COMPLETED);
+        ledgerHasJournal(77);
+        when(rest.postForObject(argThat(reversePath(77)), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new ResourceAccessException("Read timed out"));
+
+        var view = service.requestReversal(5L, "dispute");
+
+        assertThat(view.state()).isEqualTo("COMPENSATION_PENDING");
+        assertThat(view.attemptCount()).isEqualTo(1);
+        assertThat(view.nextAttemptAt()).isAfter(java.time.Instant.now());
+    }
+
+    @Test
+    void onlyCompletedPaymentsCanBeReversed() {
+        stored(5, TransactionState.FAILED);
+        stored(6, TransactionState.INITIATED);
+
+        assertThatThrownBy(() -> service.requestReversal(5L, "x"))
+                .isInstanceOf(com.securepay.payment.exception.InvalidStateException.class);
+        assertThatThrownBy(() -> service.requestReversal(6L, "x"))
+                .isInstanceOf(com.securepay.payment.exception.InvalidStateException.class);
+        assertThatThrownBy(() -> service.requestReversal(99L, "x"))
+                .isInstanceOf(com.securepay.payment.exception.ResourceNotFoundException.class);
+        verifyNoInteractions(rest);
+    }
+
+    @Test
+    void repeatingAReversalOfAnAlreadyReversedPaymentDoesNothing() {
+        stored(5, TransactionState.REVERSED);
+
+        var view = service.requestReversal(5L, "again");
+
+        assertThat(view.state()).isEqualTo("REVERSED");
+        verifyNoInteractions(rest);
+    }
+
+    @Test
+    void operatorRetryResumesTheStuckReversalStep() {
+        stored(5, TransactionState.MANUAL_REVIEW);
+        when(events.findByTransactionIdOrderByIdAsc(5L)).thenReturn(List.of(
+                new SagaEvent(5L, TransactionState.COMPENSATING, TransactionState.MANUAL_REVIEW, "COMPENSATION_REJECTED", null)));
+        ledgerHasJournal(77);
+
+        var view = service.retryManualReview(5L);
+
+        assertThat(view.state()).isEqualTo("REVERSED");
+        verify(rest).postForObject(argThat(reversePath(77)), any(HttpEntity.class), eq(String.class));
+    }
+
+    @Test
+    void operatorRetryOfAStuckPostingResumesPostingWithTheSameReference() {
+        stored(5, TransactionState.MANUAL_REVIEW);
+        when(events.findByTransactionIdOrderByIdAsc(5L)).thenReturn(List.of(
+                new SagaEvent(5L, TransactionState.POSTING, TransactionState.MANUAL_REVIEW, "RETRIES_EXHAUSTED", null)));
+
+        var view = service.retryManualReview(5L);
+
+        assertThat(view.state()).isEqualTo("COMPLETED");
+        ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
+        verify(rest).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
+        assertThat(captor.getValue().getBody().get("reference")).isEqualTo("PAYMENT:5");
+    }
+
+    @Test
+    void manualRetryIsRejectedUnlessInManualReview() {
+        stored(5, TransactionState.COMPLETED);
+        assertThatThrownBy(() -> service.retryManualReview(5L))
+                .isInstanceOf(com.securepay.payment.exception.InvalidStateException.class);
+    }
 }

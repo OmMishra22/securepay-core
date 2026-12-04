@@ -1,7 +1,7 @@
 package com.securepay.payment.controller;
 
-import com.securepay.payment.model.PaymentRequest;
-import com.securepay.payment.model.PaymentResponse;
+import com.securepay.payment.model.*;
+import java.util.List;
 import com.securepay.payment.service.TransactionSagaService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +27,26 @@ public class PaymentController {
             builder.header("Idempotent-Replay", "true");
         }
         return builder.body(response);
+    }
+
+    @GetMapping("/{id:\\d+}")
+    public PaymentView get(@PathVariable Long id) {
+        return sagaService.get(id);
+    }
+
+    @GetMapping("/{id:\\d+}/events")
+    public List<SagaEvent> events(@PathVariable Long id) {
+        return sagaService.events(id);
+    }
+
+    @PostMapping("/{id:\\d+}/reverse")
+    public PaymentView reverse(@PathVariable Long id, @Valid @RequestBody ReversalRequest request) {
+        return sagaService.requestReversal(id, request.reason());
+    }
+
+    @PostMapping("/{id:\\d+}/manual-review/retry")
+    public PaymentView retryManualReview(@PathVariable Long id) {
+        return sagaService.retryManualReview(id);
     }
 
     @GetMapping("/history/{userId}")

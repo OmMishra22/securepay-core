@@ -39,6 +39,16 @@ public enum TransactionState {
         return this == INITIATED || this == POSTING;
     }
 
+    /** True while the reversal step still has work to do. */
+    public boolean isCompensation() {
+        return this == COMPENSATION_PENDING || this == COMPENSATING;
+    }
+
+    /** States the recovery worker may resume. */
+    public boolean isRecoverable() {
+        return isExecutable() || isCompensation();
+    }
+
     public boolean isTerminal() {
         return this == FAILED || this == REVERSED;
     }

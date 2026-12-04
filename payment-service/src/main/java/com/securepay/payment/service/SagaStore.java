@@ -79,7 +79,8 @@ public class SagaStore {
 
     public List<Long> dueIds(int limit, Duration minAge) {
         Instant now = Instant.now();
-        return transactions.findDueIds(List.of(TransactionState.INITIATED, TransactionState.POSTING),
+        return transactions.findDueIds(List.of(TransactionState.INITIATED, TransactionState.POSTING,
+                TransactionState.COMPENSATION_PENDING, TransactionState.COMPENSATING),
                 now, now.minus(minAge), PageRequest.of(0, limit));
     }
 
