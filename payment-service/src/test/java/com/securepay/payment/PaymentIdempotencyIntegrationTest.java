@@ -39,7 +39,7 @@ import static org.mockito.Mockito.*;
 
 /** Real MySQL (unique index on the key) with the ledger mocked: proves duplicate keys have one effect. */
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = "saga.recovery.enabled=false")
 class PaymentIdempotencyIntegrationTest {
 
     @Container
@@ -55,6 +55,7 @@ class PaymentIdempotencyIntegrationTest {
     @MockBean RestTemplate rest;
     @Autowired TransactionSagaService service;
     @Autowired TransactionRepository transactions;
+    @Autowired com.securepay.payment.service.SagaStore store;
 
     private static org.mockito.ArgumentMatcher<URI> path(String p) {
         return uri -> uri != null && uri.getPath().equals(p);
@@ -98,7 +99,7 @@ class PaymentIdempotencyIntegrationTest {
         List<Long> ids = new ArrayList<>();
         for (Future<PaymentResponse> f : futures) {
             PaymentResponse response = f.get(60, TimeUnit.SECONDS);
-            assertThat(response.getStatus()).isEqualTo("CREDITED");
+            assertThat(response.getStatus()).isIn("COMPLETED", "INITIATED", "POSTING");
             ids.add(response.getTransactionId());
         }
         pool.shutdown();
@@ -107,9 +108,10 @@ class PaymentIdempotencyIntegrationTest {
         assertThat(transactions.findByCorrelationId(key)).isPresent();
         assertThat(transactions.findAll().stream().filter(t -> key.equals(t.getCorrelationId())).count()).isEqualTo(1);
 
-        // Every attempt that reached the ledger used the SAME reference, so the ledger applies it once.
+        // The lease lets exactly one executor reach the ledger, and it used the payment's own reference.
+        assertThat(transactions.findByCorrelationId(key).orElseThrow().getState().name()).isEqualTo("COMPLETED");
         ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
-        verify(rest, atLeastOnce()).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
+        verify(rest, times(1)).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
         assertThat(captor.getAllValues()).extracting(e -> e.getBody().get("reference"))
                 .containsOnly("PAYMENT:" + ids.get(0));
     }
@@ -118,7 +120,7 @@ class PaymentIdempotencyIntegrationTest {
     void sameKeyDifferentPayloadIsRejectedAndOriginalIsUntouched() {
         String key = "idem-" + UUID.randomUUID();
         PaymentResponse first = service.processPayment(request("10"), key);
-        assertThat(first.getStatus()).isEqualTo("CREDITED");
+        assertThat(first.getStatus()).isEqualTo("COMPLETED");
 
         assertThatThrownBy(() -> service.processPayment(request("11"), key))
                 .isInstanceOf(IdempotencyConflictException.class);
@@ -127,5 +129,27 @@ class PaymentIdempotencyIntegrationTest {
         assertThat(replay.isReplayed()).isTrue();
         assertThat(replay.getTransactionId()).isEqualTo(first.getTransactionId());
         assertThat(transactions.findByCorrelationId(key).orElseThrow().getAmount()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void stuckPostingPaymentIsClaimedExclusivelyAndRecoveredWithFullHistory() {
+        var stuck = new com.securepay.payment.model.Transaction(1L, 2L, new BigDecimal("5.5000"), "stuck-" + UUID.randomUUID());
+        stuck.setState(com.securepay.payment.model.TransactionState.POSTING);
+        stuck.setNextAttemptAt(java.time.Instant.now().minusSeconds(5));
+        Long id = store.create(stuck).getId();
+
+        assertThat(store.dueIds(50, java.time.Duration.ofHours(1))).contains(id);
+        assertThat(store.claim(id, java.time.Duration.ofSeconds(30))).isTrue();
+        assertThat(store.claim(id, java.time.Duration.ofSeconds(30))).as("second claim while leased").isFalse();
+        assertThat(store.dueIds(50, java.time.Duration.ZERO)).as("leased payments are not due").doesNotContain(id);
+        store.release(id);
+
+        int processed = service.recoverDue(50, java.time.Duration.ofHours(1));
+
+        assertThat(processed).isGreaterThanOrEqualTo(1);
+        var done = transactions.findById(id).orElseThrow();
+        assertThat(done.getState()).isEqualTo(com.securepay.payment.model.TransactionState.COMPLETED);
+        assertThat(done.getLeaseUntil()).isNull();
+        assertThat(store.history(id)).extracting(e -> e.getToState().name()).containsExactly("POSTING", "COMPLETED");
     }
 }

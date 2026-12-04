@@ -82,3 +82,9 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 
 ## Next recommended task
 Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`, `mvn clean test` in payment-service (Docker running) and user-service. Then merge phase-1 branches and start Phase 2 (persistent saga: full state set, step history, recovery worker, Flyway for payment-service).
+
+## Phase 2.1 — Persistent saga (branch `transformation/phase-2-1-persistent-saga`) — VERIFIED (owner: payment-service and user-service `mvn clean test` green, 0 failures/errors)
+- payment-service: Flyway V1 (`transactions`, `saga_events`), `TransactionState` machine (INITIATED, POSTING, COMPLETED, FAILED, COMPENSATION_PENDING, COMPENSATING, REVERSED, MANUAL_REVIEW), `RetryPolicy` (bounded exponential backoff), `SagaStore` (transition + history in one local tx), lease claim, `SagaRecoveryWorker` (`saga.recovery.*` props), unknown outcome -> backoff -> MANUAL_REVIEW (never FAILED). CREDITED renamed COMPLETED.
+- Verified: javac harness for pure logic; owner ran full `mvn clean test` incl. Testcontainers integration tests, all green.
+- Dev DB must be recreated (`docker compose down -v`): schema is now Flyway-managed.
+- Next: 2.2 compensation (COMPENSATION_PENDING/COMPENSATING reversal, manual-review endpoints), ADR-011 (state mapping).

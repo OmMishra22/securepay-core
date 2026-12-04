@@ -4,14 +4,10 @@ import jakarta.persistence.*;
 import java.time.Instant;
 
 @Entity
-@Table(name = "transactions", indexes = {
-    @Index(name = "idx_correlation_id", columnList = "correlationId", unique = true),
-    @Index(name = "idx_from_user_id", columnList = "fromUserId"),
-    @Index(name = "idx_to_user_id", columnList = "toUserId")
-})
+@Table(name = "transactions")
 public class Transaction {
     @Id
-    @GeneratedValue(strategy = GenerationType.AUTO)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private Long fromUserId;
     private Long toUserId;
@@ -24,6 +20,11 @@ public class Transaction {
 
     @jakarta.persistence.Column(length = 64)
     private String requestFingerprint;
+    private int attemptCount;
+    private Instant nextAttemptAt;
+    private Instant leaseUntil;
+    @jakarta.persistence.Column(length = 500)
+    private String lastError;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -118,5 +119,16 @@ public class Transaction {
 
     public void setUpdatedAt(Instant updatedAt) {
         this.updatedAt = updatedAt;
+    }
+
+    public int getAttemptCount() { return attemptCount; }
+    public void setAttemptCount(int attemptCount) { this.attemptCount = attemptCount; }
+    public Instant getNextAttemptAt() { return nextAttemptAt; }
+    public void setNextAttemptAt(Instant nextAttemptAt) { this.nextAttemptAt = nextAttemptAt; }
+    public Instant getLeaseUntil() { return leaseUntil; }
+    public void setLeaseUntil(Instant leaseUntil) { this.leaseUntil = leaseUntil; }
+    public String getLastError() { return lastError; }
+    public void setLastError(String lastError) {
+        this.lastError = lastError != null && lastError.length() > 500 ? lastError.substring(0, 500) : lastError;
     }
 }
