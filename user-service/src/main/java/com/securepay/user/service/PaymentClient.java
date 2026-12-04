@@ -14,26 +14,25 @@ import org.springframework.web.client.RestTemplate;
 
 import java.net.URI;
 
-/** Client for payment-service. URL and credentials come from the environment (defaults kept until Phase 3). */
+/**
+ * Client for payment-service. The caller's own JWT is forwarded, so payment-service independently enforces
+ * permission and ownership (defense in depth); there is no shared service credential for this hop.
+ */
 @Component
 public class PaymentClient {
 
     private final RestTemplate restTemplate;
     private final String baseUrl;
-    private final String user;
-    private final String password;
 
     public PaymentClient(RestTemplate restTemplate, Environment env) {
         this.restTemplate = restTemplate;
         this.baseUrl = env.getProperty("PAYMENT_URL", "http://payment-service:8080");
-        this.user = env.getProperty("PAYMENT_USER", "payment");
-        this.password = env.getProperty("PAYMENT_PASSWORD", "payment-password");
     }
 
     public UserPaymentResponse initiate(UserPaymentRequest request) {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        headers.setBasicAuth(user, password);
+        forwardBearerToken(headers);
         try {
             return restTemplate.postForObject(URI.create(baseUrl + "/payments"),
                     new HttpEntity<>(request, headers), UserPaymentResponse.class);
@@ -46,12 +45,20 @@ public class PaymentClient {
 
     public String history(Long userId) {
         HttpHeaders headers = new HttpHeaders();
-        headers.setBasicAuth(user, password);
+        forwardBearerToken(headers);
         try {
             return restTemplate.exchange(URI.create(baseUrl + "/payments/history/" + userId), HttpMethod.GET,
                     new HttpEntity<>(headers), String.class).getBody();
         } catch (RestClientException e) {
             throw new ServiceUnavailableException("Payment service unavailable: " + e.getMessage());
         }
+    }
+
+    private static void forwardBearerToken(HttpHeaders headers) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (!(auth instanceof org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken jwt)) {
+            throw new IllegalStateException("No bearer token to forward to payment-service");
+        }
+        headers.setBearerAuth(jwt.getToken().getTokenValue());
     }
 }

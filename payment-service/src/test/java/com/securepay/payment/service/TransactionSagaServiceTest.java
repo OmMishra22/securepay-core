@@ -64,7 +64,10 @@ class TransactionSagaServiceTest {
         when(events.save(any(SagaEvent.class))).thenAnswer(inv -> inv.getArgument(0));
         MockEnvironment env = new MockEnvironment()
                 .withProperty("LEDGER_URL", "http://ledger").withProperty("NOTIFICATION_URL", "http://notif")
-                .withProperty("saga.retry.max-attempts", "3");
+                .withProperty("saga.retry.max-attempts", "3")
+                .withProperty("INTERNAL_SECRET", "test-secret")
+                .withProperty("LEDGER_USER", "ledger-test").withProperty("LEDGER_PASSWORD", "ledger-test-pw")
+                .withProperty("NOTIFICATION_USER", "notif-test").withProperty("NOTIFICATION_PASSWORD", "notif-test-pw");
         service = new TransactionSagaService(repo, new SagaStore(repo, events, mock(PlatformTransactionManager.class)), rest, env);
         // account opening: user 1 -> ledger account 11, user 2 -> ledger account 22
         when(rest.postForObject(argThat(path("/ledger/accounts")), any(HttpEntity.class), eq(LedgerAccount.class)))

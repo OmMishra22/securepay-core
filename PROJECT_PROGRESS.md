@@ -99,3 +99,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Tests written (pending owner run): `PasswordPolicyTest`, `AuthFlowIntegrationTest` (Testcontainers + MockMvc, 11 scenarios).
 - Known limits: access tokens stay valid until expiry after deactivation (<=10 min, by design); registration does not yet create/link the user-service profile (`customer_id`), planned in 3.2; other services do not yet validate JWTs (3.2).
 - Next: 3.2 JWT resource-server in user/payment/ledger (ownership checks, operator permissions, replace hardcoded service credentials/`secret-key`).
+
+## Phase 3.2a — JWT resource servers (branch `transformation/phase-3-2-resource-servers`) — NOT YET VERIFIED
+- user-service and payment-service: stateless JWT resource servers (RS256 via auth-service JWKS, issuer validated), basic-auth in-memory users removed. Every endpoint has `@PreAuthorize`; customer endpoints also require ownership (`@ownership.owns`, token claim `cid` == resource id), checked BEFORE any lookup (no existence leak). Operator endpoints need PAYMENT_REVERSE / SAGA_MANUAL_RETRY / PAYMENT_READ_ANY / LEDGER_READ_ANY; user directory and creation need USER_READ / USER_WRITE.
+- user-service forwards the caller's JWT to payment-service (payment-service re-checks permission and ownership); AccessDenied now maps to 403.
+- INTERNAL_SECRET, LEDGER_*, NOTIFICATION_* are now REQUIRED environment values in user/payment (no code defaults). Payment-service published on port 8082 for operators.
+- Tests added: `PaymentSecurityTest`, `UserSecurityTest` (MockMvc, JWT post-processor). Existing payment tests updated for required properties.
+- Pending (3.2b): ledger/notification defaults (`secret-key`, in-memory users) removal, `.env.example` + compose secrets, registration linking `cid` (auth-service -> user-service profile).
