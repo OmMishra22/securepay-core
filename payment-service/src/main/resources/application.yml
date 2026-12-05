@@ -17,6 +17,21 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        delivery.timeout.ms: 30000
+
+outbox:
+  enabled: true
+  topic: payments.events
+  interval-ms: 1000
 
 # Saga recovery (Phase 2). Overridable via environment, e.g. SAGA_RETRY_MAX_ATTEMPTS.
 saga:

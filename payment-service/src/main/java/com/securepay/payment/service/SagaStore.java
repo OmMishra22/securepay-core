@@ -1,8 +1,13 @@
 package com.securepay.payment.service;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.securepay.payment.model.OutboxEvent;
+import com.securepay.payment.model.PaymentEvent;
 import com.securepay.payment.model.SagaEvent;
 import com.securepay.payment.model.Transaction;
 import com.securepay.payment.model.TransactionState;
+import com.securepay.payment.repository.OutboxEventRepository;
 import com.securepay.payment.repository.SagaEventRepository;
 import com.securepay.payment.repository.TransactionRepository;
 import org.springframework.data.domain.PageRequest;
@@ -13,6 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import java.util.Optional;
 
 /**
@@ -23,11 +29,16 @@ import java.util.Optional;
 public class SagaStore {
     private final TransactionRepository transactions;
     private final SagaEventRepository events;
+    private final OutboxEventRepository outbox;
+    private final ObjectMapper json;
     private final TransactionTemplate tx;
 
-    public SagaStore(TransactionRepository transactions, SagaEventRepository events, PlatformTransactionManager tm) {
+    public SagaStore(TransactionRepository transactions, SagaEventRepository events, OutboxEventRepository outbox,
+                     ObjectMapper json, PlatformTransactionManager tm) {
         this.transactions = transactions;
         this.events = events;
+        this.outbox = outbox;
+        this.json = json;
         this.tx = new TransactionTemplate(tm);
     }
 
@@ -50,8 +61,34 @@ public class SagaStore {
         return tx.execute(status -> {
             Transaction saved = transactions.save(txn);
             events.save(new SagaEvent(saved.getId(), from, to, step, detail));
+            publishIfNotable(saved, to); // same transaction: the event exists if and only if the transition committed
             return saved;
         });
+    }
+
+    private static String eventTypeFor(TransactionState to) {
+        return switch (to) {
+            case COMPLETED -> PaymentEvent.COMPLETED;
+            case FAILED -> PaymentEvent.FAILED;
+            case REVERSED -> PaymentEvent.REVERSED;
+            case MANUAL_REVIEW -> PaymentEvent.NEEDS_REVIEW;
+            default -> null;
+        };
+    }
+
+    private void publishIfNotable(Transaction txn, TransactionState to) {
+        String type = eventTypeFor(to);
+        if (type == null) {
+            return;
+        }
+        String eventId = UUID.randomUUID().toString();
+        PaymentEvent event = new PaymentEvent(eventId, type, txn.getId(), txn.getCorrelationId(), txn.getFromUserId(),
+                txn.getToUserId(), txn.getAmount().toPlainString(), txn.getFailureReason(), Instant.now());
+        try {
+            outbox.save(new OutboxEvent(eventId, txn.getId(), type, json.writeValueAsString(event)));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise " + type, e); // rolls the transition back: no silent event loss
+        }
     }
 
     /** Saves changed bookkeeping (retry schedule, attempt count) and records it without changing state. */
