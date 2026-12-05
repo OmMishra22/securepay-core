@@ -499,3 +499,7 @@ Version: 1.0
 
 ## notification-service (port 8083 via compose) — Phase 5.2
 `GET /notifications/{userId}` — Bearer JWT with `NOTIFICATION_READ_OWN` and `cid == userId`. Returns up to 100 newest `{id,type,transactionId,message,createdAt}`. Notifications are created only from `payments.events`; `POST /notifications` no longer exists.
+
+
+## ledger reconciliation (Phase 6.1, Bearer JWT)
+`POST /ledger/reconciliation/runs` (RECONCILIATION_RUN) runs the checks now and returns the stored run with findings. `GET /ledger/reconciliation/runs?limit=` and `GET /ledger/reconciliation/runs/{id}` (RECONCILIATION_READ). Check codes: GLOBAL_IMBALANCE, UNBALANCED_JOURNAL, EMPTY_JOURNAL, ACCOUNT_BALANCE_DRIFT, NEGATIVE_BALANCE, REVERSAL_MISMATCH.
