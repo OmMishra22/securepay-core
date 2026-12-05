@@ -117,7 +117,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 
 - Phase 3.2 VERIFIED (owner, 2026-12-05): auth 16/16, ledger 17/17, user and payment green after the test-compile fix. Merged to `main` (PR #7).
 
-## Phase 4.1 — Maker-checker for reversals (branch `transformation/phase-4-1-maker-checker`) — NOT YET VERIFIED
+## Phase 4.1 — Maker-checker for reversals (PR #8, merged) — VERIFIED (owner: payment and auth green)
 - payment-service: Flyway V3 `approval_requests`; `ApprovalService` (request/approve/reject/list/expiry), `POST /payments/{id}/reverse` now files a request (202); `/payments/approvals` list, `/approve`, `/reject`; atomic decision in `ApprovalRequestRepository.decide`; 403 `SELF_APPROVAL`. ADR-013.
 - auth-service: Flyway V2: `PAYMENT_REVERSE` removed; OPERATOR gets `PAYMENT_REVERSE_REQUEST`; new role FINANCE_APPROVER (`PAYMENT_REVERSE_APPROVE`).
 - Tests written (owner to run): `ApprovalServiceTest` (8), `ApprovalIntegrationTest` (4, real MySQL incl. 8-way concurrent approvers), `PaymentSecurityTest` updated; auth `AuthFlowIntegrationTest` assertion updated.
