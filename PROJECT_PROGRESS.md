@@ -112,3 +112,5 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Tests: `AuthFlowIntegrationTest` updated (+2 scenarios, profile client mocked); ledger IT given required properties.
 - Known issues: services still connect to MySQL as root (least-privilege DB users pending, ADR-007); one orphan profile is possible if a crash hits between profile creation and auth save; no CORS yet (Phase 7).
 - Next: owner verifies 3.2a+3.2b together; then Phase 4 (config management, service registry, maker-checker for reversals and admin actions).
+
+- Verification (owner, 2026-12-05): auth-service 16/16 and ledger-service 17/17 green. user-service and payment-service test compilation failed (`JwtRequestPostProcessor.authorities` needs `GrantedAuthority[]`, not `List<SimpleGrantedAuthority>`); fixed in both security tests, re-run pending.
