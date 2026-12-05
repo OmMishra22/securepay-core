@@ -86,10 +86,11 @@ public class PaymentReconciliationService {
                 findings.addAll(r.findings());
                 if (!r.verified()) unverified++;
             }
-            String status = !findings.isEmpty() ? "DISCREPANCIES" : unverified > 0 ? "INCOMPLETE" : "OK";
+            final int unverifiedCount = unverified; // lambda below needs an effectively final value
+            String status = !findings.isEmpty() ? "DISCREPANCIES" : unverifiedCount > 0 ? "INCOMPLETE" : "OK";
             Instant finished = Instant.now();
-            Long id = tx.execute(st -> persist(started, finished, triggeredBy, status, batch.size(), unverified, findings));
-            return new RunView(id, started, finished, triggeredBy, status, windowHours, batch.size(), unverified, findings.size(), findings);
+            Long id = tx.execute(st -> persist(started, finished, triggeredBy, status, batch.size(), unverifiedCount, findings));
+            return new RunView(id, started, finished, triggeredBy, status, windowHours, batch.size(), unverifiedCount, findings.size(), findings);
         } finally {
             running.set(false);
         }
