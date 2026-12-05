@@ -129,3 +129,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - payment-service: `PolicyProvider` (config-service client, 30 s cache, last-known-good, fail closed), limits/kill switch enforced before a row is created; 400 for amount out of range, 503 when disabled/unavailable; replays and recovery unaffected. Compose entries added. ADR-014.
 - Tests written (owner to run): config `PropertyValidatorTest`, `ConfigFlowIntegrationTest` (7, MySQL); payment `TransactionSagaServiceTest` (+3 policy tests); payment integration tests now mock `PolicyProvider`.
 - Next: 4.3 service catalog/health decision, then Phase 5 (Kafka + outbox).
+
+## Phase 5.1 — Outbox + Kafka producer (branch `transformation/phase-5-1-outbox-kafka`) — NOT YET VERIFIED
+- payment-service: Flyway V4 `outbox_events`; `SagaStore.transition` writes the outbox row in the same transaction (PAYMENT_COMPLETED/FAILED/REVERSED/NEEDS_REVIEW); `OutboxPublisher` (ordered, acks=all, idempotent producer, marks published after ack, stops batch on failure); topic `payments.events` (3 partitions); `outbox.enabled` toggle; compose gets a KRaft Kafka broker (internal network) and `KAFKA_BOOTSTRAP_SERVERS`. ADR-016.
+- Tests written (owner to run): `TransactionSagaServiceTest` (+2 outbox tests; SagaStore constructor updated), `OutboxKafkaIntegrationTest` (MySQL + Kafka Testcontainers: published once, keyed by txn id, eventId header), existing integration tests run with `outbox.enabled=false`.
+- The direct HTTP notification call from the saga is still in place (removed in 5.2 once the consumer exists).
+- Next: 5.2 notification-service Kafka consumer with idempotent processing (processed_events), Flyway for notification schema, remove the HTTP call.

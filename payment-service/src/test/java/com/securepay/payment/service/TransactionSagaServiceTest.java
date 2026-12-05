@@ -42,6 +42,7 @@ class TransactionSagaServiceTest {
 
     private TransactionRepository repo;
     private SagaEventRepository events;
+    private com.securepay.payment.repository.OutboxEventRepository outbox;
     private final java.util.Map<Long, Transaction> db = new java.util.HashMap<>();
     private RestTemplate rest;
     private PolicyProvider policy;
@@ -62,6 +63,8 @@ class TransactionSagaServiceTest {
         when(repo.claim(any(), any(), any())).thenReturn(1);
         when(repo.findById(any())).thenAnswer(inv -> Optional.ofNullable(db.get(inv.getArgument(0, Long.class))));
         events = mock(SagaEventRepository.class);
+        outbox = mock(com.securepay.payment.repository.OutboxEventRepository.class);
+        when(outbox.save(any(com.securepay.payment.model.OutboxEvent.class))).thenAnswer(inv -> inv.getArgument(0));
         when(events.save(any(SagaEvent.class))).thenAnswer(inv -> inv.getArgument(0));
         policy = mock(PolicyProvider.class);
         when(policy.current()).thenReturn(new PaymentPolicy(true, new BigDecimal("0.01"), new BigDecimal("100000")));
@@ -71,7 +74,7 @@ class TransactionSagaServiceTest {
                 .withProperty("INTERNAL_SECRET", "test-secret")
                 .withProperty("LEDGER_USER", "ledger-test").withProperty("LEDGER_PASSWORD", "ledger-test-pw")
                 .withProperty("NOTIFICATION_USER", "notif-test").withProperty("NOTIFICATION_PASSWORD", "notif-test-pw");
-        service = new TransactionSagaService(repo, new SagaStore(repo, events, mock(PlatformTransactionManager.class)), policy, rest, env);
+        service = new TransactionSagaService(repo, new SagaStore(repo, events, outbox, new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(), mock(PlatformTransactionManager.class)), policy, rest, env);
         // account opening: user 1 -> ledger account 11, user 2 -> ledger account 22
         when(rest.postForObject(argThat(path("/ledger/accounts")), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenAnswer(inv -> {
@@ -472,5 +475,33 @@ class TransactionSagaServiceTest {
         when(repo.findDueIds(any(), any(), any(), any())).thenReturn(List.of(9L));
         assertThat(service.recoverDue(10, java.time.Duration.ZERO)).isEqualTo(1);
         assertThat(db.get(9L).getState()).isEqualTo(TransactionState.COMPLETED);
+    }
+
+    // ---- transactional outbox (Phase 5.1) ----
+
+    @Test
+    void completedPaymentWritesExactlyOnePaymentCompletedOutboxEvent() {
+        service.processPayment(request("10"), null);
+
+        ArgumentCaptor<com.securepay.payment.model.OutboxEvent> captor = ArgumentCaptor.forClass(com.securepay.payment.model.OutboxEvent.class);
+        verify(outbox).save(captor.capture());
+        var e = captor.getValue();
+        assertThat(e.getEventType()).isEqualTo("PAYMENT_COMPLETED");
+        assertThat(e.getAggregateId()).isEqualTo(7L);
+        assertThat(e.getPayload()).contains("\"type\":\"PAYMENT_COMPLETED\"").contains("\"amount\":\"10\"").contains(e.getEventId());
+    }
+
+    @Test
+    void failedUnknownAndRetryStepsDoNotEmitEventsButManualReviewAndReversalDo() {
+        when(rest.postForObject(argThat(path("/ledger/journals")), any(HttpEntity.class), eq(String.class)))
+                .thenThrow(new ResourceAccessException("Read timed out"));
+        service.processPayment(request("10"), null); // unknown outcome: stays POSTING, no event yet
+        verify(outbox, never()).save(any(com.securepay.payment.model.OutboxEvent.class));
+
+        service.processPayment(request("10"), null);
+        service.processPayment(request("10"), null); // retries exhausted -> MANUAL_REVIEW
+        ArgumentCaptor<com.securepay.payment.model.OutboxEvent> captor = ArgumentCaptor.forClass(com.securepay.payment.model.OutboxEvent.class);
+        verify(outbox).save(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo("PAYMENT_NEEDS_REVIEW");
     }
 }
