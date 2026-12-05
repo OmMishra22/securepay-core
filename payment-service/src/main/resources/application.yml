@@ -45,3 +45,14 @@ saga:
     base-delay-ms: 2000
     max-delay-ms: 300000
   lease-seconds: 60
+
+# Payment-vs-ledger reconciliation (Phase 6.2)
+reconciliation:
+  schedule:
+    enabled: true
+    initial-delay-ms: 180000
+    interval-ms: 3600000
+  window-hours: 24
+  settle-seconds: 120
+  stuck-after-minutes: 15
+  max-payments: 500
