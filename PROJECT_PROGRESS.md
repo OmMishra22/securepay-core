@@ -114,3 +114,5 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Next: owner verifies 3.2a+3.2b together; then Phase 4 (config management, service registry, maker-checker for reversals and admin actions).
 
 - Verification (owner, 2026-12-05): auth-service 16/16 and ledger-service 17/17 green. user-service and payment-service test compilation failed (`JwtRequestPostProcessor.authorities` needs `GrantedAuthority[]`, not `List<SimpleGrantedAuthority>`); fixed in both security tests, re-run pending.
+
+- Phase 3.2 VERIFIED (owner, 2026-12-05): auth 16/16, ledger 17/17, user and payment green after the test-compile fix. Merged to `main` (PR #7).
