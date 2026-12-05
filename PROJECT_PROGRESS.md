@@ -165,3 +165,11 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Known: evidence tables not trigger-protected (needs `log-bin-trust-function-creators` in payment test containers); no per-account owner check (amount and state only).
 - Next: 6.3 audit trail view (central read of auth audit + approvals + reconciliation for operators), then Phase 7 frontend.
 
+## Phase 6.3 — Operator attribution and audit filters (branch `transformation/phase-6-3-audit`) — NOT YET VERIFIED
+- Audit review found one real gap: an operator's manual retry of a MANUAL_REVIEW payment (a financial action) had no actor. payment-service Flyway V6 adds `saga_events.actor`; `SagaStore.transition(..., actor)`; `retryManualReview(id, actor)` records the authenticated user; `GET /payments/{id}/events` now exposes `actor`. Reversals were already attributable: the approval row holds maker and checker, and the saga event detail references the approval id. Reconciliation runs record `triggered_by`. Auth, user and config changes are audited in auth `audit_log` / config history.
+- auth-service: `GET /admin/audit` accepts optional `actor`, `action`, `outcome` filters (exact match) besides paging.
+- Tests: `TransactionSagaServiceTest` now asserts the actor on OPERATOR_RETRY; `PaymentSecurityTest` adjusted; `AuthFlowIntegrationTest.auditTrail...` covers the filters.
+- Decision: no separate audit microservice or central copy. Each service keeps the evidence for what it owns (ADR-020); the operations UI (Phase 7) will present them together.
+- Owner to run: `mvn clean test` in payment-service and auth-service.
+- Next: Phase 7 frontend (CORS + API gateway decision first).
+

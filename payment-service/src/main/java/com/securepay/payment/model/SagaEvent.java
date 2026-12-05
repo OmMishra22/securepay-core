@@ -31,6 +31,10 @@ public class SagaEvent {
     @Column(updatable = false, length = 500)
     private String detail;
 
+    /** Authenticated user behind a human-initiated step; null for automatic transitions. */
+    @Column(updatable = false, length = 100)
+    private String actor;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -38,6 +42,11 @@ public class SagaEvent {
     }
 
     public SagaEvent(Long transactionId, TransactionState fromState, TransactionState toState, String step, String detail) {
+        this(transactionId, fromState, toState, step, detail, null);
+    }
+
+    public SagaEvent(Long transactionId, TransactionState fromState, TransactionState toState, String step, String detail, String actor) {
+        this.actor = actor;
         this.transactionId = transactionId;
         this.fromState = fromState;
         this.toState = toState;
@@ -51,5 +60,6 @@ public class SagaEvent {
     public TransactionState getToState() { return toState; }
     public String getStep() { return step; }
     public String getDetail() { return detail; }
+    public String getActor() { return actor; }
     public Instant getCreatedAt() { return createdAt; }
 }

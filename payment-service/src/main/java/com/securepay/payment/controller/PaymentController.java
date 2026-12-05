@@ -87,8 +87,8 @@ public class PaymentController {
 
     @PostMapping("/{id:\\d+}/manual-review/retry")
     @PreAuthorize("hasAuthority('SAGA_MANUAL_RETRY')")
-    public PaymentView retryManualReview(@PathVariable Long id) {
-        return sagaService.retryManualReview(id);
+    public PaymentView retryManualReview(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        return sagaService.retryManualReview(id, name(jwt));
     }
 
     @GetMapping("/history/{userId}")

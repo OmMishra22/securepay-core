@@ -55,7 +55,7 @@ class PaymentSecurityTest {
         when(saga.getHistory(any())).thenReturn("");
         when(saga.requestReversal(any(), anyString())).thenReturn(new PaymentView(5L, 1L, 2L, BigDecimal.TEN,
                 "REVERSED", "c", null, "x", 0, null, null, Instant.now(), Instant.now()));
-        when(saga.retryManualReview(any())).thenReturn(new PaymentView(5L, 1L, 2L, BigDecimal.TEN,
+        when(saga.retryManualReview(any(), any())).thenReturn(new PaymentView(5L, 1L, 2L, BigDecimal.TEN,
                 "COMPLETED", "c", null, null, 0, null, null, Instant.now(), Instant.now()));
     }
 

@@ -52,6 +52,11 @@ public class SagaStore {
 
     /** Persists the new state and its history row atomically. */
     public Transaction transition(Transaction txn, TransactionState to, String step, String detail) {
+        return transition(txn, to, step, detail, null);
+    }
+
+    /** Same, recording the authenticated user who caused the transition (operator actions). */
+    public Transaction transition(Transaction txn, TransactionState to, String step, String detail, String actor) {
         TransactionState from = txn.getState();
         if (!from.canTransitionTo(to)) {
             throw new IllegalStateException("Illegal saga transition " + from + " -> " + to + " for txn " + txn.getId());
@@ -60,7 +65,7 @@ public class SagaStore {
         txn.setUpdatedAt(Instant.now());
         return tx.execute(status -> {
             Transaction saved = transactions.save(txn);
-            events.save(new SagaEvent(saved.getId(), from, to, step, detail));
+            events.save(new SagaEvent(saved.getId(), from, to, step, detail, actor));
             publishIfNotable(saved, to); // same transaction: the event exists if and only if the transition committed
             return saved;
         });

@@ -96,8 +96,11 @@ public class AdminController {
 
     @GetMapping("/audit")
     @PreAuthorize("hasAuthority('AUDIT_READ')")
-    public Page<AuditEntry> audit(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size) {
-        return audit.findAllByOrderByIdDesc(PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200)));
+    public Page<AuditEntry> audit(@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "50") int size,
+                                  @RequestParam(required = false) String actor, @RequestParam(required = false) String action,
+                                  @RequestParam(required = false) String outcome) {
+        return audit.search(blankToNull(actor), blankToNull(action), blankToNull(outcome),
+                PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 200)));
     }
 
     private static String actor(Jwt jwt) {
@@ -107,5 +110,9 @@ public class AdminController {
     private static boolean hasRoleAssign(Jwt jwt) {
         List<String> perms = jwt.getClaimAsStringList("permissions");
         return perms != null && perms.contains("ROLE_ASSIGN");
+    }
+
+    private static String blankToNull(String v) {
+        return v == null || v.isBlank() ? null : v.trim();
     }
 }
