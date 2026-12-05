@@ -507,3 +507,7 @@ Version: 1.0
 
 ## payment reconciliation (Phase 6.2, Bearer JWT)
 `POST /payments/reconciliation/runs` (RECONCILIATION_RUN; 409 if a run is in progress), `GET /payments/reconciliation/runs?limit=`, `GET /payments/reconciliation/runs/{id}` (RECONCILIATION_READ). Status OK, DISCREPANCIES or INCOMPLETE (ledger unreachable for some payments). Codes: MISSING_JOURNAL, AMOUNT_MISMATCH, MISSING_REVERSAL, REVERSED_IN_LEDGER_ONLY, FAILED_BUT_POSTED, STUCK_PAYMENT.
+
+
+## audit (Phase 6.3)
+`GET /admin/audit?page=&size=&actor=&action=&outcome=` (AUDIT_READ) exact-match filters, newest first. `GET /payments/{id}/events` returns saga history including `actor` for operator-initiated steps. `POST /payments/{id}/manual-review/retry` now records the caller as actor.

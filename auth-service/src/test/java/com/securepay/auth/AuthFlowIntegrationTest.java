@@ -233,6 +233,10 @@ class AuthFlowIntegrationTest {
         assertThat(audit.getResponse().getStatus()).isEqualTo(200);
         assertThat(audit.getResponse().getContentAsString()).contains("LOGIN").contains("BOOTSTRAP_ADMIN");
 
+        String onlyLogins = call(get("/admin/audit?size=200&action=LOGIN&outcome=SUCCESS"), null, admin).getResponse().getContentAsString();
+        assertThat(onlyLogins).contains("\"action\":\"LOGIN\"").doesNotContain("BOOTSTRAP_ADMIN");
+        String nothing = call(get("/admin/audit?actor=nobody-" + java.util.UUID.randomUUID()), null, admin).getResponse().getContentAsString();
+        assertThat(nothing).contains("\"totalElements\":0");
         assertThatThrownBy(() -> jdbc.update("update audit_log set outcome = 'X'")).hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.update("delete from audit_log")).hasMessageContaining("append-only");
     }

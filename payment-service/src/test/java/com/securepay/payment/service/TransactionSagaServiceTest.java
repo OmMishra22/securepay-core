@@ -404,9 +404,10 @@ class TransactionSagaServiceTest {
                 new SagaEvent(5L, TransactionState.COMPENSATING, TransactionState.MANUAL_REVIEW, "COMPENSATION_REJECTED", null)));
         ledgerHasJournal(77);
 
-        var view = service.retryManualReview(5L);
+        var view = service.retryManualReview(5L, "op-1");
 
         assertThat(view.state()).isEqualTo("REVERSED");
+        verify(events).save(argThat((SagaEvent e) -> "OPERATOR_RETRY".equals(e.getStep()) && "op-1".equals(e.getActor())));
         verify(rest).postForObject(argThat(reversePath(77)), any(HttpEntity.class), eq(String.class));
     }
 
@@ -416,7 +417,7 @@ class TransactionSagaServiceTest {
         when(events.findByTransactionIdOrderByIdAsc(5L)).thenReturn(List.of(
                 new SagaEvent(5L, TransactionState.POSTING, TransactionState.MANUAL_REVIEW, "RETRIES_EXHAUSTED", null)));
 
-        var view = service.retryManualReview(5L);
+        var view = service.retryManualReview(5L, "op-1");
 
         assertThat(view.state()).isEqualTo("COMPLETED");
         ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
@@ -427,7 +428,7 @@ class TransactionSagaServiceTest {
     @Test
     void manualRetryIsRejectedUnlessInManualReview() {
         stored(5, TransactionState.COMPLETED);
-        assertThatThrownBy(() -> service.retryManualReview(5L))
+        assertThatThrownBy(() -> service.retryManualReview(5L, "op-1"))
                 .isInstanceOf(com.securepay.payment.exception.InvalidStateException.class);
     }
 

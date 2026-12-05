@@ -277,7 +277,7 @@ public class TransactionSagaService {
     }
 
     /** Operator retry of a MANUAL_REVIEW payment: resumes whichever step was stuck. The ledger is idempotent. */
-    public PaymentView retryManualReview(Long id) {
+    public PaymentView retryManualReview(Long id, String actor) {
         Transaction txn = find(id);
         if (txn.getState() != TransactionState.MANUAL_REVIEW) {
             throw new InvalidStateException("Payment " + id + " is " + txn.getState() + ", not MANUAL_REVIEW");
@@ -289,7 +289,7 @@ public class TransactionSagaService {
         txn.setNextAttemptAt(null);
         TransactionState target = stuckFrom == TransactionState.POSTING || stuckFrom == null
                 ? TransactionState.POSTING : TransactionState.COMPENSATION_PENDING;
-        txn = store.transition(txn, target, "OPERATOR_RETRY", null);
+        txn = store.transition(txn, target, "OPERATOR_RETRY", null, actor);
         return PaymentView.of(runLeased(txn.getId()));
     }
 
