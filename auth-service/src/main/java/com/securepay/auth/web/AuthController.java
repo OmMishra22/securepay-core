@@ -45,7 +45,7 @@ public class AuthController {
     @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     public UserView register(@Valid @RequestBody Requests.Register r, HttpServletRequest http) {
-        return UserView.of(auth.register(r.username(), r.email(), r.password(), http.getRemoteAddr()));
+        return UserView.of(auth.register(r.username(), r.email(), r.password(), r.fullName(), r.phone(), http.getRemoteAddr()));
     }
 
     @PostMapping("/auth/change-password")

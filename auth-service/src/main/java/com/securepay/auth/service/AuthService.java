@@ -31,10 +31,12 @@ public class AuthService {
     private final TokenService tokens;
     private final AuditService audit;
     private final AuthProperties props;
+    private final UserProfileClient profiles;
     private final String dummyHash;
 
     public AuthService(AuthUserRepository users, RoleRepository roles, RefreshTokenRepository refreshTokens,
-                       PasswordEncoder encoder, TokenService tokens, AuditService audit, AuthProperties props) {
+                       PasswordEncoder encoder, TokenService tokens, AuditService audit, AuthProperties props,
+                       UserProfileClient profiles) {
         this.users = users;
         this.roles = roles;
         this.refreshTokens = refreshTokens;
@@ -42,6 +44,7 @@ public class AuthService {
         this.tokens = tokens;
         this.audit = audit;
         this.props = props;
+        this.profiles = profiles;
         this.dummyHash = encoder.encode("dummy-password-for-timing-equalisation");
     }
 
@@ -118,14 +121,19 @@ public class AuthService {
         });
     }
 
-    public AuthUser register(String username, String email, String password, String ip) {
+    public AuthUser register(String username, String email, String password, String fullName, String phone, String ip) {
         String name = username.trim();
         PasswordPolicy.require(password, name);
         if (users.existsByUsernameIgnoreCase(name) || users.existsByEmailIgnoreCase(email.trim())) {
             throw ApiException.conflict("ALREADY_EXISTS", "Username or email is already registered");
         }
         Role customer = roles.findByName("CUSTOMER").orElseThrow(() -> new IllegalStateException("CUSTOMER role missing"));
-        AuthUser user = new AuthUser(name, email.trim().toLowerCase(), encoder.encode(password), false);
+        String normalizedEmail = email.trim().toLowerCase();
+        // Profile first: if it fails nothing is stored here. (A crash between the two steps can leave an orphan
+        // profile, never an auth user without one; the profile is harmless and cannot be claimed by email.)
+        Long customerId = profiles.createProfile(fullName.trim(), normalizedEmail, phone.trim());
+        AuthUser user = new AuthUser(name, normalizedEmail, encoder.encode(password), false);
+        user.setCustomerId(customerId);
         user.getRoles().add(customer);
         try {
             user = users.save(user);

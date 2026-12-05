@@ -105,4 +105,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - user-service forwards the caller's JWT to payment-service (payment-service re-checks permission and ownership); AccessDenied now maps to 403.
 - INTERNAL_SECRET, LEDGER_*, NOTIFICATION_* are now REQUIRED environment values in user/payment (no code defaults). Payment-service published on port 8082 for operators.
 - Tests added: `PaymentSecurityTest`, `UserSecurityTest` (MockMvc, JWT post-processor). Existing payment tests updated for required properties.
-- Pending (3.2b): ledger/notification defaults (`secret-key`, in-memory users) removal, `.env.example` + compose secrets, registration linking `cid` (auth-service -> user-service profile).
+
+## Phase 3.2b (same branch) — secrets and customer linking — NOT YET VERIFIED
+- ledger/notification: no default `secret-key` or built-in service users; `INTERNAL_SECRET`, `LEDGER_USER/PASSWORD`, `NOTIFICATION_USER/PASSWORD` are required environment values. `docker-compose.yml` takes them from `.env` (`${VAR:?}`); `.env.example` added, `.env` git-ignored. Local run now needs: copy `.env.example` to `.env` and edit.
+- Registration now creates the banking profile in user-service via `POST /internal/profiles` (X-Internal-Secret, constant-time compare; existing email refused) and stores its id as `customer_id`, which becomes token claim `cid`. Admin-created CUSTOMER users get a profile too (fullName/phone required). Profile outage -> 503, no auth user created.
+- Tests: `AuthFlowIntegrationTest` updated (+2 scenarios, profile client mocked); ledger IT given required properties.
+- Known issues: services still connect to MySQL as root (least-privilege DB users pending, ADR-007); one orphan profile is possible if a crash hits between profile creation and auth save; no CORS yet (Phase 7).
+- Next: owner verifies 3.2a+3.2b together; then Phase 4 (config management, service registry, maker-checker for reversals and admin actions).

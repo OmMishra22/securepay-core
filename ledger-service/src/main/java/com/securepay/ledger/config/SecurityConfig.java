@@ -32,10 +32,11 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService() {
+    public UserDetailsService userDetailsService(@org.springframework.beans.factory.annotation.Value("${LEDGER_USER}") String user,
+                                                 @org.springframework.beans.factory.annotation.Value("${LEDGER_PASSWORD}") String password) {
         UserDetails serviceUser = User.builder()
-                .username("ledger")
-                .password(passwordEncoder().encode("ledger-password"))
+                .username(user)
+                .password(passwordEncoder().encode(password))
                 .roles("SERVICE")
                 .build();
         return new InMemoryUserDetailsManager(serviceUser);

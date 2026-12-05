@@ -34,10 +34,10 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: securepay
       MYSQL_DATABASE: userdb
-      INTERNAL_SECRET: secret-key
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
       LEDGER_URL: http://ledger-service:8080
-      LEDGER_USER: ledger
-      LEDGER_PASSWORD: ledger-password
+      LEDGER_USER: ${LEDGER_USER:?set in .env}
+      LEDGER_PASSWORD: ${LEDGER_PASSWORD:?set in .env}
     depends_on:
       mysql:
         condition: service_healthy
@@ -60,6 +60,8 @@ services:
       MYSQL_PASSWORD: securepay
       MYSQL_DATABASE: authdb
       # No built-in admin: set these in your shell/.env to provision the first administrator (must change password at first login).
+      USER_SERVICE_URL: http://user-service:8080
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
       AUTH_BOOTSTRAP_ADMIN_USERNAME: ${AUTH_BOOTSTRAP_ADMIN_USERNAME:-}
       AUTH_BOOTSTRAP_ADMIN_PASSWORD: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:-}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
@@ -89,11 +91,11 @@ services:
       MYSQL_DATABASE: paymentdb
       LEDGER_URL: http://ledger-service:8080
       NOTIFICATION_URL: http://notification-service:8080
-      INTERNAL_SECRET: secret-key
-      LEDGER_USER: ledger
-      LEDGER_PASSWORD: ledger-password
-      NOTIFICATION_USER: notification
-      NOTIFICATION_PASSWORD: notification-password
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
+      LEDGER_USER: ${LEDGER_USER:?set in .env}
+      LEDGER_PASSWORD: ${LEDGER_PASSWORD:?set in .env}
+      NOTIFICATION_USER: ${NOTIFICATION_USER:?set in .env}
+      NOTIFICATION_PASSWORD: ${NOTIFICATION_PASSWORD:?set in .env}
     depends_on:
       mysql:
         condition: service_healthy
@@ -113,7 +115,9 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: securepay
       MYSQL_DATABASE: ledgerdb
-      INTERNAL_SECRET: secret-key
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
+      LEDGER_USER: ${LEDGER_USER:?set in .env}
+      LEDGER_PASSWORD: ${LEDGER_PASSWORD:?set in .env}
     depends_on:
       mysql:
         condition: service_healthy
@@ -132,7 +136,9 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: securepay
       MYSQL_DATABASE: notificationdb
-      INTERNAL_SECRET: secret-key
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
+      NOTIFICATION_USER: ${NOTIFICATION_USER:?set in .env}
+      NOTIFICATION_PASSWORD: ${NOTIFICATION_PASSWORD:?set in .env}
     depends_on:
       mysql:
         condition: service_healthy

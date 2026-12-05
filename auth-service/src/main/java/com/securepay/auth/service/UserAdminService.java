@@ -28,14 +28,16 @@ public class UserAdminService {
     private final RefreshTokenRepository refreshTokens;
     private final PasswordEncoder encoder;
     private final AuditService audit;
+    private final UserProfileClient profiles;
 
     public UserAdminService(AuthUserRepository users, RoleRepository roles, RefreshTokenRepository refreshTokens,
-                            PasswordEncoder encoder, AuditService audit) {
+                            PasswordEncoder encoder, AuditService audit, UserProfileClient profiles) {
         this.users = users;
         this.roles = roles;
         this.refreshTokens = refreshTokens;
         this.encoder = encoder;
         this.audit = audit;
+        this.profiles = profiles;
     }
 
     @Transactional(readOnly = true)
@@ -53,13 +55,20 @@ public class UserAdminService {
     }
 
     @Transactional
-    public AuthUser create(String username, String email, String temporaryPassword, Set<String> roleNames, String actor) {
+    public AuthUser create(String username, String email, String temporaryPassword, Set<String> roleNames,
+                           String fullName, String phone, String actor) {
         PasswordPolicy.require(temporaryPassword, username);
         if (users.existsByUsernameIgnoreCase(username.trim()) || users.existsByEmailIgnoreCase(email.trim())) {
             throw ApiException.conflict("ALREADY_EXISTS", "Username or email is already registered");
         }
         AuthUser user = new AuthUser(username.trim(), email.trim().toLowerCase(), encoder.encode(temporaryPassword), true);
         user.getRoles().addAll(resolve(roleNames == null || roleNames.isEmpty() ? Set.of("CUSTOMER") : roleNames));
+        if (user.roleNames().contains("CUSTOMER")) { // customers need a banking profile (their token's "cid")
+            if (fullName == null || fullName.isBlank() || phone == null || phone.isBlank()) {
+                throw ApiException.badRequest("PROFILE_REQUIRED", "fullName and phone are required to create a CUSTOMER");
+            }
+            user.setCustomerId(profiles.createProfile(fullName.trim(), email.trim().toLowerCase(), phone.trim()));
+        }
         try {
             user = users.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {

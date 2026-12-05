@@ -53,7 +53,7 @@ public class LedgerService {
         this.accountService = accountService;
         this.journals = journals;
         this.entries = entries;
-        this.internalSecret = environment.getProperty("INTERNAL_SECRET", "secret-key");
+        this.internalSecret = environment.getRequiredProperty("INTERNAL_SECRET");
         this.currency = currency;
     }
 
