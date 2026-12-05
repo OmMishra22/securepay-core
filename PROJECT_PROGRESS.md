@@ -130,7 +130,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Tests written (owner to run): config `PropertyValidatorTest`, `ConfigFlowIntegrationTest` (7, MySQL); payment `TransactionSagaServiceTest` (+3 policy tests); payment integration tests now mock `PolicyProvider`.
 - Next: 4.3 service catalog/health decision, then Phase 5 (Kafka + outbox).
 
-## Phase 5.1 — Outbox + Kafka producer (branch `transformation/phase-5-1-outbox-kafka`) — NOT YET VERIFIED
+## Phase 5.1 — Outbox + Kafka producer (PR #10, merged) — VERIFIED (owner: payment-service 52 tests, 0 failures)
 - payment-service: Flyway V4 `outbox_events`; `SagaStore.transition` writes the outbox row in the same transaction (PAYMENT_COMPLETED/FAILED/REVERSED/NEEDS_REVIEW); `OutboxPublisher` (ordered, acks=all, idempotent producer, marks published after ack, stops batch on failure); topic `payments.events` (3 partitions); `outbox.enabled` toggle; compose gets a KRaft Kafka broker (internal network) and `KAFKA_BOOTSTRAP_SERVERS`. ADR-016.
 - Tests written (owner to run): `TransactionSagaServiceTest` (+2 outbox tests; SagaStore constructor updated), `OutboxKafkaIntegrationTest` (MySQL + Kafka Testcontainers: published once, keyed by txn id, eventId header), existing integration tests run with `outbox.enabled=false`.
 - The direct HTTP notification call from the saga is still in place (removed in 5.2 once the consumer exists).
