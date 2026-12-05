@@ -32,9 +32,10 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService() {
-        UserDetails serviceUser = User.withUsername("notification")
-                .password(passwordEncoder().encode("notification-password"))
+    public UserDetailsService userDetailsService(@org.springframework.beans.factory.annotation.Value("${NOTIFICATION_USER}") String user,
+                                                 @org.springframework.beans.factory.annotation.Value("${NOTIFICATION_PASSWORD}") String password) {
+        UserDetails serviceUser = User.withUsername(user)
+                .password(passwordEncoder().encode(password))
                 .roles("SERVICE")
                 .build();
         return new InMemoryUserDetailsManager(serviceUser);

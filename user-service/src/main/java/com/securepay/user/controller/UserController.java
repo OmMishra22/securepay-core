@@ -14,6 +14,7 @@ import com.securepay.user.service.PaymentClient;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -40,6 +41,7 @@ public class UserController {
      *   DEBIT  SYSTEM account (userId=0)
      *   CREDIT new user account
      */
+    @PreAuthorize("hasAuthority('USER_WRITE')")
     @PostMapping
     public ResponseEntity<UserResponse> createUser(@Valid @RequestBody CreateUserRequest request) {
         // Check for duplicate email
@@ -53,6 +55,7 @@ public class UserController {
     /**
      * Get all users
      */
+    @PreAuthorize("hasAuthority('USER_READ')")
     @GetMapping
     public ResponseEntity<List<User>> getAllUsers() {
         List<User> users = userRepository.findAll();
@@ -62,6 +65,7 @@ public class UserController {
     /**
      * Get a specific user
      */
+    @PreAuthorize("hasAuthority('USER_READ') or (hasAuthority('ACCOUNT_READ_OWN') and @ownership.owns(authentication, #id))")
     @GetMapping("/{id}")
     public ResponseEntity<User> getUser(@PathVariable Long id) {
         User user = userRepository.findById(id)
@@ -72,6 +76,7 @@ public class UserController {
     /**
      * Get user's current balance (calculated from ledger entries)
      */
+    @PreAuthorize("hasAuthority('LEDGER_READ_ANY') or (hasAuthority('ACCOUNT_READ_OWN') and @ownership.owns(authentication, #id))")
     @GetMapping("/{id}/balance")
     public ResponseEntity<Map<String, Object>> getUserBalance(@PathVariable Long id) {
         User user = userRepository.findById(id)
@@ -99,6 +104,7 @@ public class UserController {
      *   POST /users/1/deposit
      *   { "amount": 5000.00, "description": "Bank transfer deposit" }
      */
+    @PreAuthorize("hasAuthority('DEPOSIT_OWN') and @ownership.owns(authentication, #id)")
     @PostMapping("/{id}/deposit")
     public ResponseEntity<Map<String, Object>> depositFunds(
             @PathVariable Long id,
@@ -134,6 +140,7 @@ public class UserController {
      * Get the SYSTEM account balance (platform liability).
      * The absolute value of this number = total money deposited across all users.
      */
+    @PreAuthorize("hasAuthority('LEDGER_READ_ANY')")
     @GetMapping("/system/balance")
     public ResponseEntity<Map<String, Object>> getSystemBalance() {
         BigDecimal systemBalance = balanceService.getSystemAccountBalance();
@@ -152,6 +159,7 @@ public class UserController {
     /**
      * Initiate a payment from one user to another
      */
+    @PreAuthorize("hasAuthority('PAYMENT_CREATE_OWN') and @ownership.owns(authentication, #id)")
     @PostMapping("/{id}/payments")
     public ResponseEntity<UserPaymentResponse> initiatePayment(
             @PathVariable Long id,
@@ -188,6 +196,7 @@ public class UserController {
     /**
      * Get payment history for a user
      */
+    @PreAuthorize("hasAuthority('PAYMENT_READ_ANY') or (hasAuthority('PAYMENT_READ_OWN') and @ownership.owns(authentication, #id))")
     @GetMapping("/{id}/history")
     public ResponseEntity<String> getPaymentHistory(@PathVariable Long id) {
         userRepository.findById(id)

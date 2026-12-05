@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Requires Docker (Testcontainers MySQL 8). Exercises real row locks, constraints and triggers. */
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = {"INTERNAL_SECRET=test-secret", "LEDGER_USER=ledger-test", "LEDGER_PASSWORD=ledger-test-pw"})
 class PostingServiceIntegrationTest {
 
     @Container

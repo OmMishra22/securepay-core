@@ -80,6 +80,15 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.BAD_REQUEST);
     }
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<ErrorResponse> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex,
+                                                            HttpServletRequest request) {
+        logger.warn("Access denied on {}", request.getRequestURI());
+        ErrorResponse error = new ErrorResponse("FORBIDDEN", "Insufficient permissions",
+                HttpStatus.FORBIDDEN.value(), request.getRequestURI());
+        return new ResponseEntity<>(error, HttpStatus.FORBIDDEN);
+    }
+
     @ExceptionHandler(SecurityException.class)
     public ResponseEntity<ErrorResponse> handleSecurityException(SecurityException ex, HttpServletRequest request) {
         logger.warn("Security violation on {}: {}", request.getRequestURI(), ex.getMessage());

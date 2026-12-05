@@ -75,11 +75,11 @@ public class TransactionSagaService {
         this.restTemplate = restTemplate;
         this.ledgerUrl = environment.getProperty("LEDGER_URL", "http://ledger-service:8080");
         this.notificationUrl = environment.getProperty("NOTIFICATION_URL", "http://notification-service:8080");
-        this.internalSecret = environment.getProperty("INTERNAL_SECRET", "secret-key");
-        this.ledgerUser = environment.getProperty("LEDGER_USER", "ledger");
-        this.ledgerPassword = environment.getProperty("LEDGER_PASSWORD", "ledger-password");
-        this.notificationUser = environment.getProperty("NOTIFICATION_USER", "notification");
-        this.notificationPassword = environment.getProperty("NOTIFICATION_PASSWORD", "notification-password");
+        this.internalSecret = environment.getRequiredProperty("INTERNAL_SECRET");
+        this.ledgerUser = environment.getRequiredProperty("LEDGER_USER");
+        this.ledgerPassword = environment.getRequiredProperty("LEDGER_PASSWORD");
+        this.notificationUser = environment.getRequiredProperty("NOTIFICATION_USER");
+        this.notificationPassword = environment.getRequiredProperty("NOTIFICATION_PASSWORD");
         this.currency = environment.getProperty("PAYMENT_CURRENCY", "INR");
         this.retryPolicy = new RetryPolicy(
                 environment.getProperty("saga.retry.max-attempts", Integer.class, 5),

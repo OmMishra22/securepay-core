@@ -59,7 +59,7 @@ public class AdminController {
             throw com.securepay.auth.service.ApiException.forbidden("ROLE_ASSIGN_REQUIRED", "Assigning roles requires ROLE_ASSIGN");
         }
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(UserView.of(admin.create(r.username(), r.email(), r.temporaryPassword(), r.roles(), actor(jwt))));
+                .body(UserView.of(admin.create(r.username(), r.email(), r.temporaryPassword(), r.roles(), r.fullName(), r.phone(), actor(jwt))));
     }
 
     @PostMapping("/users/{id}/deactivate")

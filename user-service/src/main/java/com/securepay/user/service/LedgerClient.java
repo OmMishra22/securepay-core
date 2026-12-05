@@ -40,9 +40,9 @@ public class LedgerClient {
     public LedgerClient(RestTemplate restTemplate, Environment env) {
         this.restTemplate = restTemplate;
         this.baseUrl = env.getProperty("LEDGER_URL", "http://ledger-service:8080");
-        this.user = env.getProperty("LEDGER_USER", "ledger");
-        this.password = env.getProperty("LEDGER_PASSWORD", "ledger-password");
-        this.secret = env.getProperty("INTERNAL_SECRET", "secret-key");
+        this.user = env.getRequiredProperty("LEDGER_USER");
+        this.password = env.getRequiredProperty("LEDGER_PASSWORD");
+        this.secret = env.getRequiredProperty("INTERNAL_SECRET");
         this.currency = env.getProperty("PAYMENT_CURRENCY", "INR");
     }
 

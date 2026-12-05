@@ -7,6 +7,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import com.securepay.auth.service.UserProfileClient;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -45,10 +47,20 @@ class AuthFlowIntegrationTest {
         r.add("spring.datasource.password", MYSQL::getPassword);
     }
 
+    @MockBean UserProfileClient profiles;
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired AuthUserRepository users;
+
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_CID = new java.util.concurrent.atomic.AtomicLong(100);
+
+    @org.junit.jupiter.api.BeforeEach
+    void profileServiceAssignsIds() {
+        org.mockito.Mockito.when(profiles.createProfile(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenAnswer(inv -> NEXT_CID.incrementAndGet());
+    }
 
     private static final String STRONG = "Str0ng-Passw0rd-Z";
 
@@ -81,7 +93,8 @@ class AuthFlowIntegrationTest {
     }
 
     private JsonNode register(String name) throws Exception {
-        MvcResult r = call(post("/auth/register"), Map.of("username", name, "email", name + "@example.com", "password", STRONG), null);
+        MvcResult r = call(post("/auth/register"), Map.of("username", name, "email", name + "@example.com", "password", STRONG,
+                "fullName", "Test Customer", "phone", "9876543210"), null);
         assertThat(r.getResponse().getStatus()).isEqualTo(201);
         return body(r);
     }
@@ -236,10 +249,32 @@ class AuthFlowIntegrationTest {
     @Test
     void weakAndDuplicateRegistrationsAreRejected() throws Exception {
         String name = "dup" + UUID.randomUUID().toString().substring(0, 8);
-        assertThat(call(post("/auth/register"), Map.of("username", name, "email", name + "@example.com", "password", "weak"), null)
+        assertThat(call(post("/auth/register"), Map.of("username", name, "email", name + "@example.com", "password", "weak", "fullName", "T C", "phone", "123456"), null)
                 .getResponse().getStatus()).isEqualTo(400);
         register(name);
-        assertThat(call(post("/auth/register"), Map.of("username", name, "email", "other-" + name + "@example.com", "password", STRONG), null)
+        assertThat(call(post("/auth/register"), Map.of("username", name, "email", "other-" + name + "@example.com", "password", STRONG, "fullName", "T C", "phone", "123456"), null)
                 .getResponse().getStatus()).isEqualTo(409);
+    }
+
+    @Test
+    void registeredCustomerTokenCarriesTheLinkedProfileId() throws Exception {
+        String name = "cid" + UUID.randomUUID().toString().substring(0, 8);
+        Long linked = users.findByUsernameIgnoreCase(register(name).get("username").asText()).orElseThrow().getCustomerId();
+        assertThat(linked).isNotNull();
+        String token = login(name, STRONG).get("accessToken").asText();
+        String payload = new String(java.util.Base64.getUrlDecoder().decode(token.split("\\.")[1]));
+        assertThat(json.readTree(payload).get("cid").asLong()).isEqualTo(linked);
+    }
+
+    @Test
+    void profileServiceOutageFailsRegistrationWithoutCreatingAnAccount() throws Exception {
+        String name = "out" + UUID.randomUUID().toString().substring(0, 8);
+        org.mockito.Mockito.when(profiles.createProfile(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyString()))
+                .thenThrow(new com.securepay.auth.service.ApiException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, "PROFILE_SERVICE_UNAVAILABLE", "down"));
+        MvcResult r = call(post("/auth/register"), Map.of("username", name, "email", name + "@example.com", "password", STRONG,
+                "fullName", "Test Customer", "phone", "9876543210"), null);
+        assertThat(r.getResponse().getStatus()).isEqualTo(503);
+        assertThat(users.findByUsernameIgnoreCase(name)).isEmpty();
     }
 }

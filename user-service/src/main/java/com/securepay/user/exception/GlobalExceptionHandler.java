@@ -61,6 +61,11 @@ public ResponseEntity<Map<String, Object>> handleMethodArgumentNotValid(MethodAr
     return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
 }
 
+    @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+    public ResponseEntity<Map<String, Object>> handleAccessDenied(org.springframework.security.access.AccessDeniedException ex) {
+        return buildResponse("Insufficient permissions", HttpStatus.FORBIDDEN);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
         return buildResponse("Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR);

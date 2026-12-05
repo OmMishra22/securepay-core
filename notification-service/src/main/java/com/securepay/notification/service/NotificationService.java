@@ -20,7 +20,7 @@ public class NotificationService {
 
     public NotificationService(NotificationRepository notificationRepository, org.springframework.core.env.Environment environment) {
         this.notificationRepository = notificationRepository;
-        this.internalSecret = environment.getProperty("INTERNAL_SECRET", "secret-key");
+        this.internalSecret = environment.getRequiredProperty("INTERNAL_SECRET");
     }
 
     public void validateSecret(String secret) {
