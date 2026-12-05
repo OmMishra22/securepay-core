@@ -76,6 +76,28 @@ services:
       - internal
     restart: unless-stopped
 
+  config-service:
+    build:
+      context: ./config-service
+      dockerfile: Dockerfile
+    ports:
+      - "8085:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_USER: root
+      MYSQL_PASSWORD: securepay
+      MYSQL_DATABASE: configdb
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - public
+      - internal
+    restart: unless-stopped
+
   payment-service:
     build:
       context: ./payment-service
@@ -89,6 +111,7 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: securepay
       MYSQL_DATABASE: paymentdb
+      CONFIG_URL: http://config-service:8080
       LEDGER_URL: http://ledger-service:8080
       NOTIFICATION_URL: http://notification-service:8080
       INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}

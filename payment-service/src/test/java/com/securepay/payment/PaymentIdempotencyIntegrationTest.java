@@ -55,6 +55,7 @@ class PaymentIdempotencyIntegrationTest {
     }
 
     @MockBean RestTemplate rest;
+    @MockBean com.securepay.payment.service.PolicyProvider policy;
     @Autowired TransactionSagaService service;
     @Autowired TransactionRepository transactions;
     @Autowired com.securepay.payment.service.SagaStore store;
@@ -66,6 +67,7 @@ class PaymentIdempotencyIntegrationTest {
     @BeforeEach
     void ledgerAlwaysSucceeds() {
         reset(rest);
+        when(policy.current()).thenReturn(new com.securepay.payment.service.PaymentPolicy(true, new BigDecimal("0.01"), new BigDecimal("100000")));
         when(rest.postForObject(argThat(path("/ledger/accounts")), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenAnswer(inv -> {
                     Map<?, ?> body = (Map<?, ?>) ((HttpEntity<?>) inv.getArgument(1)).getBody();

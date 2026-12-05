@@ -122,3 +122,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - auth-service: Flyway V2: `PAYMENT_REVERSE` removed; OPERATOR gets `PAYMENT_REVERSE_REQUEST`; new role FINANCE_APPROVER (`PAYMENT_REVERSE_APPROVE`).
 - Tests written (owner to run): `ApprovalServiceTest` (8), `ApprovalIntegrationTest` (4, real MySQL incl. 8-way concurrent approvers), `PaymentSecurityTest` updated; auth `AuthFlowIntegrationTest` assertion updated.
 - Next: 4.2 config-service (parameter store with history, payment limits read from it), 4.3 service catalog/health.
+
+## Phase 4.2 — config-service (PR #9, merged) — VERIFIED (owner: config, payment, auth green)
+- New module `config-service` (port 8085, `configdb`): Flyway schema (`sys_properties`, append-only `sys_property_history`, `config_change_requests` with one pending change per key); seeded keys `payment.enabled`, `payment.min-amount`, `payment.max-amount`; maker-checker (CONFIG_REQUEST -> CONFIG_APPROVE, approver != maker, enforced in the update); value validation (`PropertyValidator`, harness-verified); `GET /config`, `/config/{module}/{key}/history`, `POST /config/changes`, `/changes/{id}/approve|reject`; service read `GET /internal/config/{module}` with X-Internal-Secret.
+- auth-service Flyway V3: CONFIG_READ/CONFIG_REQUEST (ADMIN), CONFIG_APPROVE (FINANCE_APPROVER).
+- payment-service: `PolicyProvider` (config-service client, 30 s cache, last-known-good, fail closed), limits/kill switch enforced before a row is created; 400 for amount out of range, 503 when disabled/unavailable; replays and recovery unaffected. Compose entries added. ADR-014.
+- Tests written (owner to run): config `PropertyValidatorTest`, `ConfigFlowIntegrationTest` (7, MySQL); payment `TransactionSagaServiceTest` (+3 policy tests); payment integration tests now mock `PolicyProvider`.
+- Next: 4.3 service catalog/health decision, then Phase 5 (Kafka + outbox).
