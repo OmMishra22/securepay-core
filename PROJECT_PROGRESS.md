@@ -136,7 +136,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - The direct HTTP notification call from the saga is still in place (removed in 5.2 once the consumer exists).
 - Next: 5.2 notification-service Kafka consumer with idempotent processing (processed_events), Flyway for notification schema, remove the HTTP call.
 
-## Phase 5.2 — notification-service Kafka consumer (branch `transformation/phase-5-2-notification-consumer`) — NOT YET VERIFIED
+## Phase 5.2 — notification-service Kafka consumer (PR #11, merged) — VERIFIED (owner: notification, payment, auth all green)
 - notification-service: consumes `payments.events` (group `notification-service`); `PaymentEventHandler` records `processed_events(event_id)` and the notifications in ONE transaction, so redelivered events are skipped (unique `(event_id,user_id)` as a second guard). Messages per type: COMPLETED (sender+receiver), FAILED (sender), REVERSED (both), NEEDS_REVIEW (sender). Unknown types ignored; malformed JSON is non-retryable; other failures retry (fixed back-off, configurable) then go to `payments.events.DLT`.
 - Flyway V1 (adopts legacy Hibernate-created table) and V2 (event columns, AUTO_INCREMENT ids, `processed_events`); `ddl-auto: none`.
 - Security: JWT resource server, `GET /notifications/{userId}` needs `NOTIFICATION_READ_OWN` (auth-service Flyway V4, CUSTOMER) and `cid` ownership. Removed: POST /notifications, `INTERNAL_SECRET`/`NOTIFICATION_USER`/`NOTIFICATION_PASSWORD` for this service.
