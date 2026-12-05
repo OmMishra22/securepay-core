@@ -8,5 +8,7 @@ import java.util.List;
 
 @Repository
 public interface NotificationRepository extends JpaRepository<NotificationEvent, Long> {
-    List<NotificationEvent> findByUserId(Long userId);
+    List<NotificationEvent> findTop100ByUserIdOrderByCreatedAtDescIdDesc(Long userId);
+
+    long countByEventId(String eventId);
 }

@@ -69,11 +69,10 @@ class TransactionSagaServiceTest {
         policy = mock(PolicyProvider.class);
         when(policy.current()).thenReturn(new PaymentPolicy(true, new BigDecimal("0.01"), new BigDecimal("100000")));
         MockEnvironment env = new MockEnvironment()
-                .withProperty("LEDGER_URL", "http://ledger").withProperty("NOTIFICATION_URL", "http://notif")
+                .withProperty("LEDGER_URL", "http://ledger")
                 .withProperty("saga.retry.max-attempts", "3")
                 .withProperty("INTERNAL_SECRET", "test-secret")
-                .withProperty("LEDGER_USER", "ledger-test").withProperty("LEDGER_PASSWORD", "ledger-test-pw")
-                .withProperty("NOTIFICATION_USER", "notif-test").withProperty("NOTIFICATION_PASSWORD", "notif-test-pw");
+                .withProperty("LEDGER_USER", "ledger-test").withProperty("LEDGER_PASSWORD", "ledger-test-pw");
         service = new TransactionSagaService(repo, new SagaStore(repo, events, outbox, new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules(), mock(PlatformTransactionManager.class)), policy, rest, env);
         // account opening: user 1 -> ledger account 11, user 2 -> ledger account 22
         when(rest.postForObject(argThat(path("/ledger/accounts")), any(HttpEntity.class), eq(LedgerAccount.class)))
