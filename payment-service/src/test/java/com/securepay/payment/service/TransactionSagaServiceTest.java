@@ -44,6 +44,7 @@ class TransactionSagaServiceTest {
     private SagaEventRepository events;
     private final java.util.Map<Long, Transaction> db = new java.util.HashMap<>();
     private RestTemplate rest;
+    private PolicyProvider policy;
     private TransactionSagaService service;
 
     @BeforeEach
@@ -62,13 +63,15 @@ class TransactionSagaServiceTest {
         when(repo.findById(any())).thenAnswer(inv -> Optional.ofNullable(db.get(inv.getArgument(0, Long.class))));
         events = mock(SagaEventRepository.class);
         when(events.save(any(SagaEvent.class))).thenAnswer(inv -> inv.getArgument(0));
+        policy = mock(PolicyProvider.class);
+        when(policy.current()).thenReturn(new PaymentPolicy(true, new BigDecimal("0.01"), new BigDecimal("100000")));
         MockEnvironment env = new MockEnvironment()
                 .withProperty("LEDGER_URL", "http://ledger").withProperty("NOTIFICATION_URL", "http://notif")
                 .withProperty("saga.retry.max-attempts", "3")
                 .withProperty("INTERNAL_SECRET", "test-secret")
                 .withProperty("LEDGER_USER", "ledger-test").withProperty("LEDGER_PASSWORD", "ledger-test-pw")
                 .withProperty("NOTIFICATION_USER", "notif-test").withProperty("NOTIFICATION_PASSWORD", "notif-test-pw");
-        service = new TransactionSagaService(repo, new SagaStore(repo, events, mock(PlatformTransactionManager.class)), rest, env);
+        service = new TransactionSagaService(repo, new SagaStore(repo, events, mock(PlatformTransactionManager.class)), policy, rest, env);
         // account opening: user 1 -> ledger account 11, user 2 -> ledger account 22
         when(rest.postForObject(argThat(path("/ledger/accounts")), any(HttpEntity.class), eq(LedgerAccount.class)))
                 .thenAnswer(inv -> {
@@ -424,5 +427,50 @@ class TransactionSagaServiceTest {
         stored(5, TransactionState.COMPLETED);
         assertThatThrownBy(() -> service.retryManualReview(5L))
                 .isInstanceOf(com.securepay.payment.exception.InvalidStateException.class);
+    }
+
+    // ---- parameter-driven policy (Phase 4.2) ----
+
+    @Test
+    void amountAboveTheConfiguredMaximumIsRefusedBeforeAnyRowOrLedgerCall() {
+        assertThatThrownBy(() -> service.processPayment(request("100000.01"), null))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("maximum");
+        assertThatThrownBy(() -> service.processPayment(request("0.001"), null))
+                .isInstanceOf(ValidationException.class).hasMessageContaining("minimum");
+        verify(repo, never()).save(any());
+        verifyNoInteractions(rest);
+    }
+
+    @Test
+    void killSwitchAndUnavailablePolicyRefuseNewPaymentsWithoutSideEffects() {
+        when(policy.current()).thenReturn(new PaymentPolicy(false, BigDecimal.ONE, BigDecimal.TEN));
+        assertThatThrownBy(() -> service.processPayment(request("5"), null))
+                .isInstanceOf(com.securepay.payment.exception.ServiceUnavailableException.class).hasMessageContaining("disabled");
+
+        when(policy.current()).thenThrow(new PolicyProvider.PolicyUnavailableException("none", null));
+        assertThatThrownBy(() -> service.processPayment(request("5"), null))
+                .isInstanceOf(com.securepay.payment.exception.ServiceUnavailableException.class);
+        verify(repo, never()).save(any());
+        verifyNoInteractions(rest);
+    }
+
+    @Test
+    void disabledPaymentsDoNotBlockReplaysOrInFlightRecovery() {
+        Transaction done = new Transaction(1L, 2L, new BigDecimal("10"), "corr-1");
+        done.setId(5L);
+        done.setState(TransactionState.COMPLETED);
+        done.setRequestFingerprint(PaymentIdempotency.fingerprint(1L, 2L, new BigDecimal("10")));
+        db.put(5L, done);
+        when(policy.current()).thenReturn(new PaymentPolicy(false, BigDecimal.ONE, BigDecimal.TEN));
+
+        assertThat(service.processPayment(request("10"), null).isReplayed()).isTrue();
+
+        Transaction stuck = new Transaction(1L, 2L, new BigDecimal("500"), "corr-2");
+        stuck.setId(9L);
+        stuck.setState(TransactionState.POSTING);
+        db.put(9L, stuck);
+        when(repo.findDueIds(any(), any(), any(), any())).thenReturn(List.of(9L));
+        assertThat(service.recoverDue(10, java.time.Duration.ZERO)).isEqualTo(1);
+        assertThat(db.get(9L).getState()).isEqualTo(TransactionState.COMPLETED);
     }
 }

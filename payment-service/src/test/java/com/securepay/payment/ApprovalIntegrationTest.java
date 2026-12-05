@@ -58,6 +58,7 @@ class ApprovalIntegrationTest {
     }
 
     @MockBean RestTemplate rest;
+    @MockBean com.securepay.payment.service.PolicyProvider policy;
     @Autowired ApprovalService service;
     @Autowired ApprovalRequestRepository approvals;
     @Autowired TransactionRepository transactions;

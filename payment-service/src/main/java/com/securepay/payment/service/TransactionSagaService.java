@@ -3,6 +3,7 @@ package com.securepay.payment.service;
 import com.securepay.payment.exception.IdempotencyConflictException;
 import com.securepay.payment.exception.InvalidStateException;
 import com.securepay.payment.exception.ResourceNotFoundException;
+import com.securepay.payment.exception.ServiceUnavailableException;
 import com.securepay.payment.model.PaymentView;
 import com.securepay.payment.model.SagaEvent;
 import com.securepay.payment.exception.ValidationException;
@@ -54,6 +55,7 @@ public class TransactionSagaService {
 
     private final TransactionRepository transactionRepository;
     private final SagaStore store;
+    private final PolicyProvider policyProvider;
     private final RestTemplate restTemplate;
     private final String ledgerUrl;
     private final String notificationUrl;
@@ -68,10 +70,12 @@ public class TransactionSagaService {
 
     public TransactionSagaService(TransactionRepository transactionRepository,
                                   SagaStore store,
+                                  PolicyProvider policyProvider,
                                   RestTemplate restTemplate,
                                   Environment environment) {
         this.transactionRepository = transactionRepository;
         this.store = store;
+        this.policyProvider = policyProvider;
         this.restTemplate = restTemplate;
         this.ledgerUrl = environment.getProperty("LEDGER_URL", "http://ledger-service:8080");
         this.notificationUrl = environment.getProperty("NOTIFICATION_URL", "http://notification-service:8080");
@@ -108,7 +112,10 @@ public class TransactionSagaService {
         String fingerprint = PaymentIdempotency.fingerprint(request.getFromUserId(), request.getToUserId(), request.getAmount());
 
         Transaction transaction = transactionRepository.findByCorrelationId(correlationId)
-                .orElseGet(() -> createTransaction(request, fingerprint));
+                .orElseGet(() -> {
+                    enforcePolicy(request); // only for NEW payments: replays and in-flight recovery are never blocked
+                    return createTransaction(request, fingerprint);
+                });
 
         // Covers both a plain retry and the loser of a concurrent insert race (both re-read the winner's row).
         if (transaction.getRequestFingerprint() != null && !transaction.getRequestFingerprint().equals(fingerprint)) {
@@ -137,6 +144,25 @@ public class TransactionSagaService {
             return replay;
         }
         return run(leased, true);
+    }
+
+    /** Parameter-driven admission rules. Runs BEFORE a row is created so a refused payment leaves nothing to recover. */
+    private void enforcePolicy(PaymentRequest request) {
+        PaymentPolicy policy;
+        try {
+            policy = policyProvider.current();
+        } catch (PolicyProvider.PolicyUnavailableException e) {
+            throw new ServiceUnavailableException("Payment policy is unavailable; please retry shortly");
+        }
+        if (!policy.enabled()) {
+            throw new ServiceUnavailableException("New payments are temporarily disabled");
+        }
+        if (request.getAmount().compareTo(policy.minAmount()) < 0) {
+            throw new ValidationException("Amount is below the minimum of " + policy.minAmount().toPlainString());
+        }
+        if (request.getAmount().compareTo(policy.maxAmount()) > 0) {
+            throw new ValidationException("Amount exceeds the maximum of " + policy.maxAmount().toPlainString());
+        }
     }
 
     /** Recovery entry point: resumes every executable payment whose retry time has come. Returns how many ran. */
