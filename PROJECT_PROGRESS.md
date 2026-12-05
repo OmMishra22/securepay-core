@@ -155,3 +155,13 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Owner to run: `mvn clean test` in ledger-service and auth-service.
 - Next: 6.2 payment-service vs ledger reconciliation (COMPLETED/REVERSED/FAILED payments against journals `PAYMENT:{id}`), then audit trail views.
 
+## Phase 6.2 — Payment vs ledger reconciliation (PR #13, merged) — VERIFIED (owner: payment-service green)
+- payment-service: `PaymentLedgerChecker` (pure rules) compares each recently changed payment with the ledger via `LedgerReader` (`GET /ledger/journals/by-reference/...`): COMPLETED needs journal `PAYMENT:{id}` with debits=credits=amount and no reversal; REVERSED needs original + `REV:PAYMENT:{id}` of the same amount; FAILED must have NO journal; unresolved in-flight states older than 15 min are reported as STUCK_PAYMENT. Codes: MISSING_JOURNAL, AMOUNT_MISMATCH, MISSING_REVERSAL, REVERSED_IN_LEDGER_ONLY, FAILED_BUT_POSTED, STUCK_PAYMENT.
+- A ledger that cannot be asked yields UNVERIFIED payments and run status INCOMPLETE; never a false "missing". 404 = genuinely absent.
+- `PaymentReconciliationService`: window (24 h) and settle delay (120 s, excludes in-flight saga steps), max 500 payments per run, one run at a time per instance (409 otherwise), run + findings persisted in ONE transaction (`payment_recon_runs`/`payment_recon_findings`, Flyway V5, append-only by code; no DB triggers here yet). Hourly scheduler logs ERROR on discrepancies.
+- API: `POST /payments/reconciliation/runs` (RECONCILIATION_RUN), `GET /payments/reconciliation/runs[/{id}]` (RECONCILIATION_READ). Permissions already exist from auth V5.
+- Tests: `PaymentLedgerCheckerTest` (9), `PaymentReconciliationIntegrationTest` (4, MySQL), `PaymentReconciliationSecurityTest` (4). Existing integration tests disable the scheduler.
+- Owner to run: `mvn clean test` in payment-service.
+- Known: evidence tables not trigger-protected (needs `log-bin-trust-function-creators` in payment test containers); no per-account owner check (amount and state only).
+- Next: 6.3 audit trail view (central read of auth audit + approvals + reconciliation for operators), then Phase 7 frontend.
+

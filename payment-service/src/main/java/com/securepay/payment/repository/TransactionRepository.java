@@ -40,4 +40,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             + "and (t.leaseUntil is null or t.leaseUntil < :now) order by t.id")
     List<Long> findDueIds(@Param("states") List<com.securepay.payment.model.TransactionState> states,
                           @Param("now") Instant now, @Param("cutoff") Instant cutoff, Pageable page);
+
+    /** Payments touched in [since, settledBefore]: the upper bound keeps in-flight saga steps out of the audit. */
+    @Query("select t from Transaction t where t.updatedAt >= :since and t.updatedAt <= :settledBefore order by t.id")
+    List<Transaction> findForReconciliation(@Param("since") Instant since, @Param("settledBefore") Instant settledBefore,
+                                            Pageable page);
 }

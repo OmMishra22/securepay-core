@@ -39,7 +39,7 @@ import static org.mockito.Mockito.*;
 
 /** Real MySQL (unique index on the key) with the ledger mocked: proves duplicate keys have one effect. */
 @Testcontainers
-@SpringBootTest(properties = {"saga.recovery.enabled=false", "outbox.enabled=false", "INTERNAL_SECRET=test-secret",
+@SpringBootTest(properties = {"saga.recovery.enabled=false", "reconciliation.schedule.enabled=false", "outbox.enabled=false", "INTERNAL_SECRET=test-secret",
         "LEDGER_USER=ledger-test", "LEDGER_PASSWORD=ledger-test-pw"})
 class PaymentIdempotencyIntegrationTest {
 

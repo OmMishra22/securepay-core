@@ -503,3 +503,7 @@ Version: 1.0
 
 ## ledger reconciliation (Phase 6.1, Bearer JWT)
 `POST /ledger/reconciliation/runs` (RECONCILIATION_RUN) runs the checks now and returns the stored run with findings. `GET /ledger/reconciliation/runs?limit=` and `GET /ledger/reconciliation/runs/{id}` (RECONCILIATION_READ). Check codes: GLOBAL_IMBALANCE, UNBALANCED_JOURNAL, EMPTY_JOURNAL, ACCOUNT_BALANCE_DRIFT, NEGATIVE_BALANCE, REVERSAL_MISMATCH.
+
+
+## payment reconciliation (Phase 6.2, Bearer JWT)
+`POST /payments/reconciliation/runs` (RECONCILIATION_RUN; 409 if a run is in progress), `GET /payments/reconciliation/runs?limit=`, `GET /payments/reconciliation/runs/{id}` (RECONCILIATION_READ). Status OK, DISCREPANCIES or INCOMPLETE (ledger unreachable for some payments). Codes: MISSING_JOURNAL, AMOUNT_MISMATCH, MISSING_REVERSAL, REVERSED_IN_LEDGER_ONLY, FAILED_BUT_POSTED, STUCK_PAYMENT.
