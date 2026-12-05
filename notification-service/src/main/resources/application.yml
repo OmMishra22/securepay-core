@@ -8,8 +8,28 @@ spring:
     password: ${MYSQL_PASSWORD}
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
-    properties:
-      hibernate:
-        format_sql: true
+      ddl-auto: none          # schema is owned by Flyway
+    open-in-view: false
+  flyway:
+    enabled: true
+    baseline-on-migrate: true # adopt a database created by the old ddl-auto=update setup
+    baseline-version: 0
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    consumer:
+      group-id: notification-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:                # only used to publish poison messages to the dead-letter topic
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+notification:
+  consumer:
+    enabled: true
+    topic: payments.events
+    retry-interval-ms: 1000
+    max-retries: 3

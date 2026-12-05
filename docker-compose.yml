@@ -139,12 +139,9 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       CONFIG_URL: http://config-service:8080
       LEDGER_URL: http://ledger-service:8080
-      NOTIFICATION_URL: http://notification-service:8080
       INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
       LEDGER_USER: ${LEDGER_USER:?set in .env}
       LEDGER_PASSWORD: ${LEDGER_PASSWORD:?set in .env}
-      NOTIFICATION_USER: ${NOTIFICATION_USER:?set in .env}
-      NOTIFICATION_PASSWORD: ${NOTIFICATION_PASSWORD:?set in .env}
     depends_on:
       kafka:
         condition: service_healthy
@@ -187,10 +184,12 @@ services:
       MYSQL_USER: root
       MYSQL_PASSWORD: securepay
       MYSQL_DATABASE: notificationdb
-      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
-      NOTIFICATION_USER: ${NOTIFICATION_USER:?set in .env}
-      NOTIFICATION_PASSWORD: ${NOTIFICATION_PASSWORD:?set in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    ports:
+      - "8083:8080"
     depends_on:
+      kafka:
+        condition: service_healthy
       mysql:
         condition: service_healthy
     networks:

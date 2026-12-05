@@ -2,11 +2,16 @@ package com.securepay.notification.controller;
 
 import com.securepay.notification.service.NotificationService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
-import java.util.Map;
 
+/** Read-only: notifications are created exclusively by the Kafka consumer. */
 @RestController
 @RequestMapping("/notifications")
 public class NotificationController {
@@ -16,16 +21,14 @@ public class NotificationController {
         this.notificationService = notificationService;
     }
 
-    @PostMapping
-    public ResponseEntity<String> notify(@RequestBody Map<String, Object> payload,
-                                         @RequestHeader("X-Internal-Secret") String secret) {
-        notificationService.validateSecret(secret);
-        notificationService.sendNotification(payload);
-        return ResponseEntity.ok("NOTIFICATION_RECEIVED");
+    public record NotificationView(Long id, String type, Long transactionId, String message, Instant createdAt) {
     }
 
     @GetMapping("/{userId}")
-    public ResponseEntity<List<?>> getForUser(@PathVariable Long userId) {
-        return ResponseEntity.ok(notificationService.getNotifications(userId));
+    @PreAuthorize("hasAuthority('NOTIFICATION_READ_OWN') and @ownership.owns(authentication, #userId)")
+    public ResponseEntity<List<NotificationView>> getForUser(@PathVariable Long userId) {
+        return ResponseEntity.ok(notificationService.getNotifications(userId).stream()
+                .map(n -> new NotificationView(n.getId(), n.getType(), n.getTransactionId(), n.getMessage(), n.getCreatedAt()))
+                .toList());
     }
 }

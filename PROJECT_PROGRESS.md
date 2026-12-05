@@ -20,7 +20,7 @@ Spring Boot 3.1.6 / Java 17 / MySQL 8, one MySQL container with 4 schemas, all a
 - user-service (public :8080): users CRUD, deposit, balance, payment initiation, history. Calls ledger/payment over HTTP Basic + `X-Internal-Secret`.
 - payment-service (internal): `POST /payments`, `GET /payments/history/{userId}`. Saga INITIATED->DEBITED->CREDITED, FAILED, REVERSED.
 - ledger-service (internal): `POST /ledger/{debit|credit|reverse}`, `GET /ledger/history/{userId}`. Signed single-sided entries; balance = sum of history. SYSTEM account userId=0.
-- notification-service (internal): `POST /notifications`, `GET /notifications/{userId}`.
+- notification-service: `GET /notifications/{userId}` (JWT, NOTIFICATION_READ_OWN + ownership). Notifications are created only by the Kafka consumer (Phase 5.2); the old POST endpoint was removed.
 
 ## Critical findings (priority order)
 **P0 financial**
@@ -135,3 +135,13 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Tests written (owner to run): `TransactionSagaServiceTest` (+2 outbox tests; SagaStore constructor updated), `OutboxKafkaIntegrationTest` (MySQL + Kafka Testcontainers: published once, keyed by txn id, eventId header), existing integration tests run with `outbox.enabled=false`.
 - The direct HTTP notification call from the saga is still in place (removed in 5.2 once the consumer exists).
 - Next: 5.2 notification-service Kafka consumer with idempotent processing (processed_events), Flyway for notification schema, remove the HTTP call.
+
+## Phase 5.2 — notification-service Kafka consumer (PR #11, merged) — VERIFIED (owner: notification, payment, auth all green)
+- notification-service: consumes `payments.events` (group `notification-service`); `PaymentEventHandler` records `processed_events(event_id)` and the notifications in ONE transaction, so redelivered events are skipped (unique `(event_id,user_id)` as a second guard). Messages per type: COMPLETED (sender+receiver), FAILED (sender), REVERSED (both), NEEDS_REVIEW (sender). Unknown types ignored; malformed JSON is non-retryable; other failures retry (fixed back-off, configurable) then go to `payments.events.DLT`.
+- Flyway V1 (adopts legacy Hibernate-created table) and V2 (event columns, AUTO_INCREMENT ids, `processed_events`); `ddl-auto: none`.
+- Security: JWT resource server, `GET /notifications/{userId}` needs `NOTIFICATION_READ_OWN` (auth-service Flyway V4, CUSTOMER) and `cid` ownership. Removed: POST /notifications, `INTERNAL_SECRET`/`NOTIFICATION_USER`/`NOTIFICATION_PASSWORD` for this service.
+- payment-service: HTTP `sendNotification` and `NOTIFICATION_*` settings removed (events are the only path); compose/.env.example updated; notification-service now published on 8083.
+- Tests added: `NotificationSecurityTest` (5), `PaymentEventConsumerIntegrationTest` (3, MySQL+Kafka Testcontainers: exactly-once on duplicate delivery, DLT for poison message without blocking, unknown/malformed handling).
+- Owner to run: `mvn clean test` in notification-service, payment-service, auth-service (Docker Desktop running).
+- Known: failure reason is intentionally not shown to the receiver; DLT has no replay tooling yet (Phase 6/7 ops UI); Kafka PLAINTEXT dev-only.
+- Next: Phase 6.1 reconciliation (ledger vs payment records, invariant checks) and audit.

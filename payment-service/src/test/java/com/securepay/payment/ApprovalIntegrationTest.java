@@ -43,8 +43,7 @@ import static org.mockito.Mockito.*;
 /** Real MySQL: the database itself guarantees one decision, no self-approval and one pending request per payment. */
 @Testcontainers
 @SpringBootTest(properties = {"saga.recovery.enabled=false", "outbox.enabled=false", "INTERNAL_SECRET=test-secret",
-        "LEDGER_USER=ledger-test", "LEDGER_PASSWORD=ledger-test-pw",
-        "NOTIFICATION_USER=notif-test", "NOTIFICATION_PASSWORD=notif-test-pw"})
+        "LEDGER_USER=ledger-test", "LEDGER_PASSWORD=ledger-test-pw"})
 class ApprovalIntegrationTest {
 
     @Container

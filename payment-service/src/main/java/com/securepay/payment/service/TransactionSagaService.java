@@ -58,12 +58,9 @@ public class TransactionSagaService {
     private final PolicyProvider policyProvider;
     private final RestTemplate restTemplate;
     private final String ledgerUrl;
-    private final String notificationUrl;
     private final String internalSecret;
     private final String ledgerUser;
     private final String ledgerPassword;
-    private final String notificationUser;
-    private final String notificationPassword;
     private final String currency;
     private final RetryPolicy retryPolicy;
     private final Duration lease;
@@ -78,12 +75,9 @@ public class TransactionSagaService {
         this.policyProvider = policyProvider;
         this.restTemplate = restTemplate;
         this.ledgerUrl = environment.getProperty("LEDGER_URL", "http://ledger-service:8080");
-        this.notificationUrl = environment.getProperty("NOTIFICATION_URL", "http://notification-service:8080");
         this.internalSecret = environment.getRequiredProperty("INTERNAL_SECRET");
         this.ledgerUser = environment.getRequiredProperty("LEDGER_USER");
         this.ledgerPassword = environment.getRequiredProperty("LEDGER_PASSWORD");
-        this.notificationUser = environment.getRequiredProperty("NOTIFICATION_USER");
-        this.notificationPassword = environment.getRequiredProperty("NOTIFICATION_PASSWORD");
         this.currency = environment.getProperty("PAYMENT_CURRENCY", "INR");
         this.retryPolicy = new RetryPolicy(
                 environment.getProperty("saga.retry.max-attempts", Integer.class, 5),
@@ -223,7 +217,6 @@ public class TransactionSagaService {
 
         clearSchedule(txn);
         txn = store.transition(txn, TransactionState.COMPLETED, "LEDGER_POSTED", "journal PAYMENT:" + txn.getId());
-        sendNotification(txn, "Payment completed for transaction " + txn.getId());
         BigDecimal fromBalance = withBalances ? balanceOrNull(from.id()) : null;
         BigDecimal toBalance = withBalances ? balanceOrNull(to.id()) : null;
         logger.info("Payment completed txnId={}", txn.getId());
@@ -338,7 +331,6 @@ public class TransactionSagaService {
         }
         clearSchedule(txn);
         txn = store.transition(txn, TransactionState.REVERSED, "LEDGER_REVERSED", "reversal of PAYMENT:" + txn.getId());
-        sendNotification(txn, "Payment " + txn.getId() + " was reversed");
         return response(txn, correlationId, "Payment reversed", null, null);
     }
 
@@ -446,7 +438,6 @@ public class TransactionSagaService {
         clearSchedule(txn);
         txn.setFailureReason(reason.length() > 250 ? reason.substring(0, 250) : reason);
         txn = store.transition(txn, TransactionState.FAILED, "LEDGER_REJECTED", reason);
-        sendNotification(txn, "Payment failed: " + reason);
         logger.warn("Payment rejected txnId={} reason={}", txn.getId(), reason);
         return response(txn, correlationId, reason, null, null);
     }
@@ -464,15 +455,6 @@ public class TransactionSagaService {
         return r;
     }
 
-    private void sendNotification(Transaction transaction, String message) {
-        try {
-            Map<String, Object> payload = Map.of("userId", transaction.getFromUserId(), "message", message);
-            restTemplate.postForObject(URI.create(notificationUrl + "/notifications"),
-                    new HttpEntity<>(payload, jsonHeaders(notificationUser, notificationPassword)), String.class);
-        } catch (Exception ex) {
-            logger.warn("Failed to send notification for txnId={}: {}", transaction.getId(), ex.getMessage());
-        }
-    }
 
     private HttpHeaders jsonHeaders(String user, String password) {
         HttpHeaders headers = new HttpHeaders();

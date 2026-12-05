@@ -45,8 +45,7 @@ import static org.mockito.Mockito.*;
 /** Real MySQL + real Kafka: a committed payment produces exactly one event on the topic, keyed by transaction id. */
 @Testcontainers
 @SpringBootTest(properties = {"saga.recovery.enabled=false", "outbox.interval-ms=3600000", "INTERNAL_SECRET=test-secret",
-        "LEDGER_USER=ledger-test", "LEDGER_PASSWORD=ledger-test-pw",
-        "NOTIFICATION_USER=notif-test", "NOTIFICATION_PASSWORD=notif-test-pw"})
+        "LEDGER_USER=ledger-test", "LEDGER_PASSWORD=ledger-test-pw"})
 class OutboxKafkaIntegrationTest {
 
     @Container
