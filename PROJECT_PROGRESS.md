@@ -146,7 +146,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Known: failure reason is intentionally not shown to the receiver; DLT has no replay tooling yet (Phase 6/7 ops UI); Kafka PLAINTEXT dev-only.
 - Next: Phase 6.1 reconciliation (ledger vs payment records, invariant checks) and audit.
 
-## Phase 6.1 — Ledger integrity reconciliation (branch `transformation/phase-6-1-reconciliation`) — NOT YET VERIFIED
+## Phase 6.1 — Ledger integrity reconciliation (PR #12, merged) — VERIFIED (owner: ledger-service and auth-service green)
 - ledger-service: `ReconciliationService` runs read-only checks in ONE snapshot transaction (REPEATABLE READ): global debits = credits, per-journal balance, empty journals, stored balance vs sum of entries (drift), negative balance on non-negative accounts, reversal amount mismatch. Reports only; never repairs.
 - Evidence stored append-only (`reconciliation_runs`, `reconciliation_findings`, Flyway V2, update/delete blocked by triggers). Hourly scheduler (`reconciliation.schedule.*`, logs ERROR on discrepancies) plus API: `POST /ledger/reconciliation/runs` (RECONCILIATION_RUN, attributed to caller), `GET /ledger/reconciliation/runs[/{id}]` (RECONCILIATION_READ).
 - ledger-service now has a JWT filter chain for `/ledger/reconciliation/**` only; all other endpoints remain service-to-service basic auth + internal secret.
