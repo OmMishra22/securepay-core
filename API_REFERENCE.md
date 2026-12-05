@@ -492,6 +492,6 @@ Version: 1.0
 
 ## Payment saga operations (payment-service)
 - `GET /payments/{id}` status, attempts, next retry, last error; `GET /payments/{id}/events` append-only transition history.
-- `POST /payments/{id}/reverse` `{"reason": "..."}`: reverses a COMPLETED payment via the ledger's reversal journal (idempotent). 409 `INVALID_PAYMENT_STATE` otherwise.
+- **Maker-checker reversal.** `POST /payments/{id}/reverse` `{"reason": "..."}` (permission `PAYMENT_REVERSE_REQUEST`, role OPERATOR) files a request and returns **202** with an approval; nothing moves yet. `GET /payments/approvals?status=PENDING`; `POST /payments/approvals/{id}/approve` `{"note"?}` and `/reject` `{"note"}` (permission `PAYMENT_REVERSE_APPROVE`, role FINANCE_APPROVER). The approver must differ from the requester (403 `SELF_APPROVAL`); one pending request per payment; requests expire after `approval.expiry-hours` (24). Approval triggers the ledger's idempotent reversal journal. 409 `INVALID_PAYMENT_STATE` if the payment is not COMPLETED or the request is already decided/expired.
 - `POST /payments/{id}/manual-review/retry`: resumes a MANUAL_REVIEW payment at the step that got stuck.
 - States: INITIATED, POSTING, COMPLETED, FAILED, COMPENSATION_PENDING, COMPENSATING, REVERSED, MANUAL_REVIEW. (Access control for these operator endpoints arrives in Phase 3/4: RBAC and maker-checker.)

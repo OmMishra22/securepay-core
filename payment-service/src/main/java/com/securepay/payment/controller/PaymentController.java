@@ -2,9 +2,13 @@ package com.securepay.payment.controller;
 
 import com.securepay.payment.model.*;
 import java.util.List;
+import com.securepay.payment.service.ApprovalService;
 import com.securepay.payment.service.TransactionSagaService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,9 +17,16 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentController {
 
     private final TransactionSagaService sagaService;
+    private final ApprovalService approvalService;
 
-    public PaymentController(TransactionSagaService sagaService) {
+    public PaymentController(TransactionSagaService sagaService, ApprovalService approvalService) {
         this.sagaService = sagaService;
+        this.approvalService = approvalService;
+    }
+
+    private static String name(Jwt jwt) {
+        String n = jwt.getClaimAsString("username");
+        return n == null ? jwt.getSubject() : n;
     }
 
     @PostMapping
@@ -43,10 +54,35 @@ public class PaymentController {
         return sagaService.events(id);
     }
 
+    /** Maker step: files a reversal request. Nothing is reversed until a different approver approves it. */
     @PostMapping("/{id:\\d+}/reverse")
-    @PreAuthorize("hasAuthority('PAYMENT_REVERSE')")
-    public PaymentView reverse(@PathVariable Long id, @Valid @RequestBody ReversalRequest request) {
-        return sagaService.requestReversal(id, request.reason());
+    @PreAuthorize("hasAuthority('PAYMENT_REVERSE_REQUEST')")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public ApprovalView reverse(@PathVariable Long id, @Valid @RequestBody ReversalRequest request,
+                                @AuthenticationPrincipal Jwt jwt) {
+        return ApprovalView.of(approvalService.requestReversal(id, request.reason(), jwt.getSubject(), name(jwt)));
+    }
+
+    @GetMapping("/approvals")
+    @PreAuthorize("hasAnyAuthority('PAYMENT_REVERSE_REQUEST', 'PAYMENT_REVERSE_APPROVE')")
+    public List<ApprovalView> approvals(@RequestParam(required = false) ApprovalStatus status,
+                                        @RequestParam(defaultValue = "50") int size) {
+        return approvalService.list(status, size).stream().map(ApprovalView::of).toList();
+    }
+
+    /** Checker step. The decider must differ from the maker (enforced in the database update itself). */
+    @PostMapping("/approvals/{approvalId:\\d+}/approve")
+    @PreAuthorize("hasAuthority('PAYMENT_REVERSE_APPROVE')")
+    public ApprovalView approve(@PathVariable Long approvalId, @Valid @RequestBody(required = false) DecisionRequest body,
+                                @AuthenticationPrincipal Jwt jwt) {
+        return ApprovalView.of(approvalService.approve(approvalId, jwt.getSubject(), name(jwt), body == null ? null : body.note()));
+    }
+
+    @PostMapping("/approvals/{approvalId:\\d+}/reject")
+    @PreAuthorize("hasAuthority('PAYMENT_REVERSE_APPROVE')")
+    public ApprovalView reject(@PathVariable Long approvalId, @Valid @RequestBody DecisionRequest body,
+                               @AuthenticationPrincipal Jwt jwt) {
+        return ApprovalView.of(approvalService.reject(approvalId, jwt.getSubject(), name(jwt), body.note()));
     }
 
     @PostMapping("/{id:\\d+}/manual-review/retry")

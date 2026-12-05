@@ -207,7 +207,7 @@ class AuthFlowIntegrationTest {
                 t.get("accessToken").asText()).getResponse().getStatus()).isEqualTo(204);
         JsonNode full = login(name, "Operator-New-Passw0rd-2");
         assertThat(call(get("/auth/me"), null, full.get("accessToken").asText()).getResponse().getContentAsString())
-                .contains("PAYMENT_REVERSE");
+                .contains("PAYMENT_REVERSE_REQUEST").doesNotContain("\"PAYMENT_REVERSE\"");
         // an operator is not an administrator
         assertThat(call(post("/admin/users"), Map.of("username", "x" + name, "email", "x" + name + "@e.com",
                 "temporaryPassword", STRONG), full.get("accessToken").asText()).getResponse().getStatus()).isEqualTo(403);
