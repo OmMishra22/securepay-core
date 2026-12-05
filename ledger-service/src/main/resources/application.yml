@@ -1,6 +1,13 @@
 server:
   port: 8080
 
+reconciliation:
+  schedule:
+    enabled: true
+    initial-delay-ms: 120000
+    interval-ms: 3600000
+  max-findings-per-check: 500
+
 ledger:
   default-currency: ${LEDGER_DEFAULT_CURRENCY:INR}
 
