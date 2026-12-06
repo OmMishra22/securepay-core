@@ -32,6 +32,7 @@ export const NAV: NavGroup[] = [
     title: 'Administration',
     items: [
       { to: '/admin/users', label: 'Users', permission: 'USER_READ' },
+      { to: '/admin/config', label: 'Configuration', permission: ['CONFIG_READ', 'CONFIG_REQUEST', 'CONFIG_APPROVE'] },
       { to: '/admin/audit', label: 'Audit log', permission: 'AUDIT_READ' },
     ],
   },

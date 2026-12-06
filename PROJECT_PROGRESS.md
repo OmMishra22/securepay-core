@@ -220,3 +220,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Owner finding: IntelliJ could not connect to MySQL on 3307: host port was deliberately unpublished (only 3000 is). Added `docker-compose.dev-db.yml` (loopback-only 127.0.0.1:3307, dev inspection).
 - Tests written, NOT run (no Maven in sandbox): ledger `StatementControllerTest` (2), user-service `BalanceServiceTest` + `UserSecurityTest` additions. Frontend 60/60, `tsc -b` clean, `vite build` OK.
 - Known issue (Phase 8): MySQL root password is the literal `securepay` in docker-compose.yml and services connect as root; move to `.env` and least-privilege per-service DB users.
+
+## Phase 7.4c merged (PR #20, owner verified) · Phase 7.5 — Configuration screen (branch `transformation/phase-7-5-config-ui`) — NOT YET VERIFIED by owner
+- Frontend only over the existing config-service API: Administration → Configuration (parameters by module, propose change, per-parameter history, change-request queue with approve/reject; maker cannot decide own change; reject needs a note). Roles: admin proposes, finance approver decides, others read.
+- Sandbox: `npm test` 64/64, `tsc -b` clean, `vite build` OK. No Java changed.
+- Owner IntelliJ "Connection refused" on localhost:3307: most likely `localhost` resolving to IPv6 `::1` while Docker publishes on `127.0.0.1` only. Use host `127.0.0.1`; confirm with `docker compose port mysql 3306`.
+- Next: Phase 8 (one-click scripts, health checks, monitoring, CI, least-privilege DB users, forwarded headers).

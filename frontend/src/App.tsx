@@ -5,6 +5,7 @@ import { Shell } from './components/Shell';
 import { Activity } from './pages/Activity';
 import { Approvals } from './pages/Approvals';
 import { Audit } from './pages/Audit';
+import { Configuration } from './pages/Configuration';
 import { Funding } from './pages/Funding';
 import { Payments } from './pages/Payments';
 import { Reconciliation } from './pages/Reconciliation';
@@ -30,6 +31,7 @@ export function AppRoutes() {
           <Route path="ops/approvals" element={<Approvals />} />
           <Route path="ops/reconciliation" element={<Reconciliation />} />
           <Route path="admin/users" element={<Users />} />
+          <Route path="admin/config" element={<Configuration />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="security" element={<Security />} />
         </Route>

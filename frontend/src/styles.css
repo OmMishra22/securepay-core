@@ -215,3 +215,9 @@ textarea { width: 100%; font: inherit; color: var(--text); padding: .6rem .8rem;
 .run-head { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; }
 .run-head .grow { flex: 1; }
 .decide { display: grid; gap: .6rem; margin-top: .8rem; max-width: 520px; }
+.params { list-style: none; margin: 0; padding: 0; }
+.params > li { padding: .9rem 0; border-top: 1px solid var(--rule); }
+.params > li:first-child { border-top: 0; padding-top: 0; }
+.value { background: #eef0f8; border-radius: 6px; padding: .1rem .5rem; font-weight: 600; }
+.decide input { font: inherit; color: var(--text); padding: .6rem .8rem; border: 1px solid #b9bfd6; border-radius: 8px; background: #fbfbfe; }
+.decide label { font-weight: 600; }
