@@ -3,7 +3,10 @@ import { AuthProvider } from './auth/AuthContext';
 import { RequireAuth } from './components/RequireAuth';
 import { Shell } from './components/Shell';
 import { Activity } from './pages/Activity';
+import { Approvals } from './pages/Approvals';
 import { Audit } from './pages/Audit';
+import { Payments } from './pages/Payments';
+import { Reconciliation } from './pages/Reconciliation';
 import { Users } from './pages/Users';
 import { Login } from './pages/Login';
 import { Overview } from './pages/Overview';
@@ -21,6 +24,9 @@ export function AppRoutes() {
           <Route index element={<Overview />} />
           <Route path="send" element={<Send />} />
           <Route path="activity" element={<Activity />} />
+          <Route path="ops/payments" element={<Payments />} />
+          <Route path="ops/approvals" element={<Approvals />} />
+          <Route path="ops/reconciliation" element={<Reconciliation />} />
           <Route path="admin/users" element={<Users />} />
           <Route path="admin/audit" element={<Audit />} />
           <Route path="security" element={<Security />} />

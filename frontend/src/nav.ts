@@ -1,8 +1,8 @@
 export interface NavItem {
   to: string;
   label: string;
-  /** Visible only with this permission; omitted = any signed-in user. */
-  permission?: string;
+  /** Visible only with this permission (or any one of several); omitted = any signed-in user. */
+  permission?: string | string[];
 }
 export interface NavGroup {
   title: string;
@@ -17,6 +17,14 @@ export const NAV: NavGroup[] = [
       { to: '/', label: 'Overview' },
       { to: '/send', label: 'Send money', permission: 'PAYMENT_CREATE_OWN' },
       { to: '/activity', label: 'Activity', permission: 'PAYMENT_READ_OWN' },
+    ],
+  },
+  {
+    title: 'Operations',
+    items: [
+      { to: '/ops/payments', label: 'Payments', permission: 'PAYMENT_READ_ANY' },
+      { to: '/ops/approvals', label: 'Approvals', permission: ['PAYMENT_REVERSE_REQUEST', 'PAYMENT_REVERSE_APPROVE'] },
+      { to: '/ops/reconciliation', label: 'Reconciliation', permission: 'RECONCILIATION_READ' },
     ],
   },
   {

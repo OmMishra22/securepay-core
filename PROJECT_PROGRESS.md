@@ -201,3 +201,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - CUSTOMER is not offered as a staff role (customers self-register).
 - Sandbox: `npm test` 46/46, `tsc -b` clean, `vite build` OK, screenshot checked with mocked API. Not run against the live stack.
 - Next: 7.4 funding requests (maker-checker) + approvals/operations pages (payments lookup, reversal approvals, retry) — backend for funding needs user-service work.
+
+## Phase 7.3 merged (PR #17, owner verified) · Phase 7.4a — Operations pages (branch `transformation/phase-7-4-operations`) — NOT YET VERIFIED by owner
+- Owner findings from 7.3: audit filter text invisible (OS dark mode drew white text on the light input; fixed with explicit input colour and `color-scheme: light`); Auditor/Finance Approver had no pages (operations pages were not built yet).
+- New: Payments (lookup by reference, history timeline, request reversal, retry after manual review), Approvals (maker-checker queue; maker cannot decide own request, reject needs a note; server enforces), Reconciliation (ledger integrity + payments-vs-ledger runs, findings). Nav shows items by permission (any-of supported).
+- Sandbox: `npm test` 53/53, `tsc -b` clean, `vite build` OK. Frontend only; no Java changed. Not run on the live stack.
+- Next 7.4b: funding by approval (user-service backend + UI) — the only way to credit accounts.
