@@ -226,3 +226,5 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Sandbox: `npm test` 64/64, `tsc -b` clean, `vite build` OK. No Java changed.
 - Owner IntelliJ "Connection refused" on localhost:3307: most likely `localhost` resolving to IPv6 `::1` while Docker publishes on `127.0.0.1` only. Use host `127.0.0.1`; confirm with `docker compose port mysql 3306`.
 - Next: Phase 8 (one-click scripts, health checks, monitoring, CI, least-privilege DB users, forwarded headers).
+- 7.5 owner run: Configuration list returned 404. Cause: gateway had no route for exactly `/api/config` (the regex needed a trailing path). Fixed with an exact-match location in `frontend/nginx.conf` (not verifiable in the sandbox: no nginx; owner must rebuild the frontend image).
+- Dev DB port still not published after `up -d mysql` (`port` printed `:0`, container "Started" not "Recreated"); diagnosing with `--force-recreate` + `docker port securepay-mysql`.
