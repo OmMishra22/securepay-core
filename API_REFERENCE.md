@@ -521,3 +521,11 @@ Version: 1.0
 - `GET /api/payments/user/{customerId}` (PAYMENT_READ_OWN, own only) → `[{id, direction SENT|RECEIVED, counterpartyId, amount, state, createdAt}]`, newest first, max 100.
 - `GET /api/users/{id}/payee` (PAYMENT_CREATE_OWN) → `{id, displayName}` masked; 404 if unknown.
 - `POST /api/users/{id}/payments` no longer returns the recipient's balance (`toUserBalance` is null).
+
+## Funding by approval (7.4b), via `/api/users/funding-requests`
+- `POST /` (FUNDING_REQUEST) `{customerId, amount, reason}` → 202 request, status PENDING. Moves no money.
+- `GET /?status=&size=` (FUNDING_REQUEST or FUNDING_APPROVE).
+- `POST /{id}/approve` (FUNDING_APPROVE, `{note?}`) → decides and posts the credit. 403 if you filed it, 409 if already decided/expired, 503 if approved but the credit is unconfirmed.
+- `POST /{id}/reject` (FUNDING_APPROVE, `{note}` required).
+- `POST /{id}/complete` (FUNDING_APPROVE): retries the credit of an APPROVED request; idempotent.
+- Statuses: PENDING, APPROVED (decided, credit unconfirmed), POSTED, REJECTED, EXPIRED.

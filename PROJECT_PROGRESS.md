@@ -207,3 +207,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - New: Payments (lookup by reference, history timeline, request reversal, retry after manual review), Approvals (maker-checker queue; maker cannot decide own request, reject needs a note; server enforces), Reconciliation (ledger integrity + payments-vs-ledger runs, findings). Nav shows items by permission (any-of supported).
 - Sandbox: `npm test` 53/53, `tsc -b` clean, `vite build` OK. Frontend only; no Java changed. Not run on the live stack.
 - Next 7.4b: funding by approval (user-service backend + UI) — the only way to credit accounts.
+
+## Phase 7.4a merged (PR #18, owner verified) · Phase 7.4b — Funding by approval (branch `transformation/phase-7-4b-funding`) — NOT YET VERIFIED by owner
+- Backend (user-service): `FundingRequest` entity/repository (conditional-UPDATE decision), `FundingService`, `FundingController`, 403 handler; auth-service migration V7 grants FUNDING_REQUEST (operator, finance approver) and FUNDING_APPROVE (finance approver); config `securepay.funding.max-amount` / `expiry-hours`.
+- Frontend: Operations → Funding (request form, status filters, approve/reject, "Confirm credit" retry).
+- Tests written, NOT run (no Maven Central in sandbox): `FundingServiceTest` (8), `FundingSecurityTest` (4). Frontend: `npm test` 58/58, `tsc -b` clean, `vite build` OK.
+- Staff must sign in again to get the new permissions. This is now the only way to credit an account.
+- Next: Phase 7.5 configuration/maker-checker UI for config-service, then Phase 8 (one-click scripts, monitoring, CI, least-privilege DB users).
