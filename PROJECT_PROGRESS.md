@@ -189,3 +189,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Backend: recipient balance no longer returned to the sender (payment-service + user-service); `GET /payments/user/{id}` structured history (own-only, newest first, max 100); `GET /users/{id}/payee` returns masked name only.
 - Sandbox results: frontend `npm test` 35/35, `tsc -b` clean, `vite build` OK. Java NOT compiled in sandbox (no Maven Central): owner must run `mvn clean test` in payment-service and user-service.
 - Known: payee lookup lets any customer confirm whether an ID exists (masked name only); rate-limited at the gateway.
+
+## Phase 7.2b — UI redesign + funding guard (branch `transformation/phase-7-2b-ui-and-funding-guard`) — NOT YET VERIFIED by owner
+- Owner verified 7.2 (Activity works, tests green). Owner raised: self-funding is wrong → fixed per ADR-022 (V6 migration, endpoint permission, test). Add-funds page removed.
+- Full visual redesign per ADR-023. Sandbox: `npm test` 40/40, `tsc -b` clean, `vite build` OK, screenshots checked at desktop and mobile widths with mocked APIs (not against the live stack). Java not compiled in sandbox.
+- Consequence: no way to credit accounts until the funding workflow (maker-checker) exists. Next: 7.3 admin portal (create staff users, roles, audit) + funding requests/approval.

@@ -75,14 +75,14 @@ class UserSecurityTest {
     }
 
     @Test
-    void depositAndPaymentRequireOwnershipAndPermission() throws Exception {
+    void customersCannotFundThemselvesAndPaymentsRequireOwnership() throws Exception {
         String deposit = "{\"amount\":100,\"description\":\"x\"}";
+        // A customer can never credit their own account, even with a stale token that still carries the old permission.
         mvc.perform(post("/users/1/deposit").with(token(1L, "DEPOSIT_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
-                .andExpect(status().isOk());
-        mvc.perform(post("/users/2/deposit").with(token(1L, "DEPOSIT_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/users/1/deposit").with(token(1L, "ACCOUNT_READ_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
+        mvc.perform(post("/users/1/deposit").with(token(1L, "ACCOUNT_READ_OWN", "PAYMENT_CREATE_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
                 .andExpect(status().isForbidden());
+        verifyNoInteractions(balances);
 
         String pay = "{\"toUserId\":2,\"amount\":5}";
         mvc.perform(post("/users/2/payments").with(token(1L, "PAYMENT_CREATE_OWN")).contentType(MediaType.APPLICATION_JSON).content(pay))

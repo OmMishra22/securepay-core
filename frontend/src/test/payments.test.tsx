@@ -5,6 +5,7 @@ import { AuthProvider } from '../auth/AuthContext';
 import { setSession } from '../auth/session';
 import { parseAmount } from '../lib/amount';
 import { describeStatus, isInFlight } from '../lib/status';
+import { rupeesInWords } from '../lib/words';
 import { Send } from '../pages/Send';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -12,6 +13,16 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 describe('parseAmount', () => {
   it.each([['10', 10], ['10.5', 10.5], ['0.01', 0.01], ['999999.99', 999999.99]])('accepts %s', (i, n) => expect(parseAmount(i)).toBe(n));
   it.each(['', '0', '0.00', '-5', '1.234', '1e3', 'abc', '1,000', '1000000', '5.'])('rejects %j', (i) => expect(parseAmount(i)).toBeNull());
+});
+
+describe('rupeesInWords', () => {
+  it.each([
+    [25.5, 'Rupees Twenty-Five and Fifty Paise only'],
+    [0.01, 'Rupees Zero and One Paise only'],
+    [100000, 'Rupees One Lakh only'],
+    [999999.99, 'Rupees Nine Lakh Ninety-Nine Thousand Nine Hundred Ninety-Nine and Ninety-Nine Paise only'],
+    [1200, 'Rupees One Thousand Two Hundred only'],
+  ])('writes %s as a cheque amount', (n, words) => expect(rupeesInWords(n)).toBe(words));
 });
 
 describe('status mapping', () => {

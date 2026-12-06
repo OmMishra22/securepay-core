@@ -104,7 +104,9 @@ public class UserController {
      *   POST /users/1/deposit
      *   { "amount": 5000.00, "description": "Bank transfer deposit" }
      */
-    @PreAuthorize("hasAuthority('DEPOSIT_OWN') and @ownership.owns(authentication, #id)")
+    // Customers must never credit their own account. FUNDING_POST is granted to no role: it is reserved for the
+    // approved-funding workflow (maker-checker), which will post through BalanceService instead of this endpoint.
+    @PreAuthorize("hasAuthority('FUNDING_POST')")
     @PostMapping("/{id}/deposit")
     public ResponseEntity<Map<String, Object>> depositFunds(
             @PathVariable Long id,

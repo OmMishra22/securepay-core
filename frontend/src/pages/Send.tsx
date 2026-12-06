@@ -6,6 +6,7 @@ import { Field, FormError } from '../components/Field';
 import { formatMoney } from '../components/Money';
 import { newIdempotencyKey, parseAmount } from '../lib/amount';
 import { describeStatus } from '../lib/status';
+import { rupeesInWords } from '../lib/words';
 
 interface Payee { id: number; displayName: string }
 interface Reply { transactionId: number; status: string; message: string; fromUserBalance: number | null }
@@ -105,10 +106,11 @@ export function Send() {
       {(step.name === 'review' || step.name === 'sending') && (
         <section className="panel narrow" aria-live="polite">
           <h2>Review payment</h2>
-          <dl className="summary">
-            <div><dt>To</dt><dd>{step.payee.displayName} <span className="muted">(customer {step.payee.id})</span></dd></div>
-            <div><dt>Amount</dt><dd className="money">{formatMoney(step.amount)}</dd></div>
-          </dl>
+          <div className="cheque">
+            <p className="pay-to"><small>Pay</small><strong>{step.payee.displayName}</strong><span className="muted">customer {step.payee.id}</span></p>
+            <p className="words">{rupeesInWords(step.amount)}</p>
+            <p className="figure money">{formatMoney(step.amount)}</p>
+          </div>
           <p className="hint">Check the name matches the person you intend to pay. A completed payment can only be undone with an operator’s approval.</p>
           <FormError message={error} />
           <div className="actions">

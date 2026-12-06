@@ -2,44 +2,54 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { NAV } from '../nav';
 
+export function Brand() {
+  return (
+    <span className="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+        <rect width="32" height="32" rx="8" fill="var(--ink)" />
+        <g fill="none" stroke="var(--paper)" strokeWidth="1">
+          <ellipse cx="16" cy="16" rx="10" ry="4.5" />
+          <ellipse cx="16" cy="16" rx="10" ry="4.5" transform="rotate(60 16 16)" />
+          <ellipse cx="16" cy="16" rx="10" ry="4.5" transform="rotate(120 16 16)" />
+        </g>
+        <circle cx="16" cy="16" r="2.4" fill="var(--foil)" />
+      </svg>
+      <span>SecurePay</span>
+    </span>
+  );
+}
+
 export function Shell() {
   const { claims, can, logout } = useAuth();
   const navigate = useNavigate();
-  const groups = NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.permission || can(i.permission)) })).filter((g) => g.items.length);
+  const items = NAV.flatMap((g) => g.items).filter((i) => !i.permission || can(i.permission));
   const restricted = claims?.mustChangePassword;
 
   return (
     <div className="shell">
       <a className="skip" href="#main">Skip to content</a>
-      <aside className="rail">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          <span>SecurePay</span>
-        </div>
-        <nav aria-label="Main">
-          {groups.map((g) => (
-            <div key={g.title} className="nav-group">
-              <p className="nav-title">{g.title}</p>
-              {g.items.map((i) => (
-                <NavLink key={i.to} to={i.to} end className={({ isActive }) => (isActive ? 'nav-link active' : 'nav-link')}>
-                  {i.label}
-                </NavLink>
-              ))}
-            </div>
+      <header className="topbar">
+        <Brand />
+        <nav aria-label="Main" className="tabs">
+          {items.map((i) => (
+            <NavLink key={i.to} to={i.to} end className={({ isActive }) => (isActive ? 'tab active' : 'tab')}>
+              {i.label}
+            </NavLink>
           ))}
         </nav>
-        <div className="rail-foot">
-          <p className="who">{claims?.username}</p>
-          <p className="roles">{claims?.roles.join(', ').toLowerCase()}</p>
+        <div className="who">
+          <span className="avatar" aria-hidden="true">{(claims?.username ?? '?').slice(0, 1).toUpperCase()}</span>
+          <span className="who-text"><strong>{claims?.username}</strong><small>{claims?.roles.join(', ').toLowerCase()}</small></span>
           <button className="link" onClick={async () => { await logout(); navigate('/login'); }}>Sign out</button>
         </div>
-      </aside>
+      </header>
       <main id="main" className="sheet" tabIndex={-1}>
-        {restricted && (
-          <p className="notice" role="status">Choose a new password to unlock the rest of your account.</p>
-        )}
+        {restricted && <p className="notice" role="status">Choose a new password to unlock the rest of your account.</p>}
         <Outlet />
       </main>
+      <footer className="assurance">
+        Every payment is posted as balanced ledger entries that are never edited or deleted, and actions on your account are logged.
+      </footer>
     </div>
   );
 }
