@@ -1,7 +1,10 @@
 FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# Retries and a cache mount make a flaky network survivable: packages already downloaded are kept between attempts.
+RUN --mount=type=cache,target=/root/.npm \
+    npm config set fetch-retries 6 && npm config set fetch-retry-mintimeout 10000 && npm config set fetch-retry-maxtimeout 120000 \
+    && npm ci --no-audit --no-fund
 COPY . .
 RUN npm test && npm run build
 
