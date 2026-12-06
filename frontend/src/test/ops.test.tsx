@@ -24,7 +24,7 @@ describe('navigation follows permissions', () => {
     [['RECONCILIATION_READ', 'AUDIT_READ', 'PAYMENT_READ_ANY'], ['Payments', 'Reconciliation', 'Audit log'], ['Approvals', 'Users']],
     [['PAYMENT_REVERSE_APPROVE'], ['Approvals'], ['Payments', 'Reconciliation', 'Users']],
   ])('shows only what %j allows', (perms, shown, hidden) => {
-    fetchMock.mockResolvedValue(json(200, {}));
+    fetchMock.mockImplementation(async () => json(200, {}));
     signIn('staff', perms);
     render(<MemoryRouter><AuthProvider><AppRoutes /></AuthProvider></MemoryRouter>);
     for (const l of shown) expect(screen.getByRole('link', { name: l })).toBeTruthy();
@@ -82,7 +82,7 @@ describe('Approvals', () => {
 describe('Reconciliation', () => {
   it('hides the run button from read-only roles and shows findings honestly', async () => {
     signIn('audrey', ['RECONCILIATION_READ']);
-    fetchMock.mockResolvedValue(json(200, [{ id: 1, startedAt: '2026-01-01T00:00:00Z', finishedAt: null, triggeredBy: 'x', status: 'INCOMPLETE', findingCount: 0, findings: [], paymentsChecked: 4, unverified: 1 }]));
+    fetchMock.mockImplementation(async () => json(200, [{ id: 1, startedAt: '2026-01-01T00:00:00Z', finishedAt: null, triggeredBy: 'x', status: 'INCOMPLETE', findingCount: 0, findings: [], paymentsChecked: 4, unverified: 1 }]));
     mount(<Reconciliation />);
     await waitFor(() => expect(screen.getAllByText(/Incomplete: could not verify/).length).toBe(2));
     expect(screen.queryByRole('button', { name: 'Run now' })).toBeNull();
