@@ -116,4 +116,13 @@ class BalanceServiceTest {
         assertThat(LedgerClient.translate(rejected)).isInstanceOf(ValidationException.class).hasMessageContaining("422");
         assertThat(LedgerClient.translate(new ResourceAccessException("timeout"))).isInstanceOf(ServiceUnavailableException.class);
     }
+
+    @Test
+    void statementReadsTheLedgerForTheCustomersOwnAccountAndCapsTheSize() {
+        var line = new LedgerClient.StatementLine(1L, 2L, "DEPOSIT:FUNDING-9", "DEPOSIT", "Approved funding #9", "CREDIT", new BigDecimal("250.00"), java.time.Instant.now());
+        when(ledger.statement(55L, 100)).thenReturn(java.util.List.of(line));
+        assertThat(service.statement(5L, 100000)).containsExactly(line);
+        verify(ledger).statement(55L, 100);
+        assertThatThrownBy(() -> service.statement(0L, 10)).isInstanceOf(ValidationException.class);
+    }
 }

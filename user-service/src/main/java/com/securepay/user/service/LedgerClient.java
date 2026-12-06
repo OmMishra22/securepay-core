@@ -28,6 +28,10 @@ public class LedgerClient {
     public record LedgerAccount(Long id, BigDecimal balance) {
     }
 
+    public record StatementLine(Long entryId, Long journalId, String reference, String type, String description,
+                                String direction, BigDecimal amount, java.time.Instant createdAt) {
+    }
+
     public static final String SYSTEM_EXTERNAL = "SYSTEM:EXTERNAL";
 
     private final RestTemplate restTemplate;
@@ -80,6 +84,21 @@ public class LedgerClient {
         try {
             restTemplate.postForObject(URI.create(baseUrl + "/ledger/journals"),
                     new HttpEntity<>(body, headers()), String.class);
+        } catch (RuntimeException e) {
+            throw translate(e);
+        }
+    }
+
+    /** Newest-first entries on an account. A ledger failure is an error, never an empty statement. */
+    public List<StatementLine> statement(Long accountId, int size) {
+        try {
+            var response = restTemplate.exchange(URI.create(baseUrl + "/ledger/accounts/" + accountId + "/statement?size=" + size),
+                    org.springframework.http.HttpMethod.GET, new HttpEntity<>(headers()),
+                    new org.springframework.core.ParameterizedTypeReference<List<StatementLine>>() { });
+            if (response.getBody() == null) {
+                throw new ServiceUnavailableException("Ledger returned no statement for account " + accountId);
+            }
+            return response.getBody();
         } catch (RuntimeException e) {
             throw translate(e);
         }

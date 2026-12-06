@@ -138,4 +138,14 @@ class UserSecurityTest {
     void operatorsMayReadAnyBalanceAndHistory() throws Exception {
         mvc.perform(get("/users/2/balance").with(token(null, "LEDGER_READ_ANY"))).andExpect(status().isOk());
     }
+
+    @Test
+    void statementIsOwnOnlyUnlessStaffMayReadLedgers() throws Exception {
+        when(balances.statement(any(), anyInt())).thenReturn(List.of());
+        mvc.perform(get("/users/1/statement")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/users/1/statement").with(token(1L, "ACCOUNT_READ_OWN"))).andExpect(status().isOk());
+        mvc.perform(get("/users/2/statement").with(token(1L, "ACCOUNT_READ_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/users/1/statement").with(token(1L, "PAYMENT_READ_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/users/2/statement").with(token(null, "LEDGER_READ_ANY"))).andExpect(status().isOk());
+    }
 }

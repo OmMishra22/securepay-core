@@ -72,6 +72,13 @@ public class BalanceService {
         logger.info("Deposit posted: user={} amount={} key={}", userId, amount, key);
     }
 
+    /** Every posted ledger entry on the customer's account, newest first: deposits, payments sent and received, reversals. */
+    public java.util.List<LedgerClient.StatementLine> statement(Long userId, int size) {
+        requireUser(userId);
+        var account = ledger.openAccount(LedgerClient.ownerRef(userId), false);
+        return ledger.statement(account.id(), Math.min(Math.max(size, 1), 100));
+    }
+
     public BigDecimal calculateBalance(Long userId) {
         requireUser(userId);
         return ledger.openAccount(LedgerClient.ownerRef(userId), false).balance();

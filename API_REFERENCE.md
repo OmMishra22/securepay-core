@@ -529,3 +529,6 @@ Version: 1.0
 - `POST /{id}/reject` (FUNDING_APPROVE, `{note}` required).
 - `POST /{id}/complete` (FUNDING_APPROVE): retries the credit of an APPROVED request; idempotent.
 - Statuses: PENDING, APPROVED (decided, credit unconfirmed), POSTED, REJECTED, EXPIRED.
+
+## Account statement (7.4c)
+- `GET /api/users/{id}/statement?size=50` (ACCOUNT_READ_OWN own account, or LEDGER_READ_ANY) → newest-first ledger entries `[{entryId, journalId, reference, type, description, direction CREDIT|DEBIT, amount, createdAt}]`. Includes funding credits, payments sent/received and reversals. Internally reads `GET /ledger/accounts/{id}/statement` (internal secret).
