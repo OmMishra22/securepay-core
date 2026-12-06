@@ -194,3 +194,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Owner verified 7.2 (Activity works, tests green). Owner raised: self-funding is wrong → fixed per ADR-022 (V6 migration, endpoint permission, test). Add-funds page removed.
 - Full visual redesign per ADR-023. Sandbox: `npm test` 40/40, `tsc -b` clean, `vite build` OK, screenshots checked at desktop and mobile widths with mocked APIs (not against the live stack). Java not compiled in sandbox.
 - Consequence: no way to credit accounts until the funding workflow (maker-checker) exists. Next: 7.3 admin portal (create staff users, roles, audit) + funding requests/approval.
+
+## Phase 7.3 — Admin portal (branch `transformation/phase-7-3-admin-portal`) — NOT YET VERIFIED by owner
+- Phase 7.2/7.2b verified and merged (PR #16).
+- Frontend only (auth-service admin API already existed): Users (list, create staff user with generated temporary password, roles via role picker, deactivate/reactivate, unlock, reset password, self-protection in UI mirrored by server rules) and Audit log (filters actor/action/outcome, paging). Pages show "Not available" and make no admin call without the permission; the server still enforces every permission.
+- CUSTOMER is not offered as a staff role (customers self-register).
+- Sandbox: `npm test` 46/46, `tsc -b` clean, `vite build` OK, screenshot checked with mocked API. Not run against the live stack.
+- Next: 7.4 funding requests (maker-checker) + approvals/operations pages (payments lookup, reversal approvals, retry) — backend for funding needs user-service work.
