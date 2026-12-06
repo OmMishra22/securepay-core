@@ -3,6 +3,8 @@ import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Field, FormError } from '../components/Field';
+import { Rosette } from '../components/Rosette';
+import { Brand } from '../components/Shell';
 
 export function Login() {
   const { login, claims, ready } = useAuth();
@@ -32,21 +34,22 @@ export function Login() {
 
   return (
     <div className="auth-page">
-      <section className="auth-aside" aria-hidden="true">
-        <h1>Every rupee,<br />accounted for.</h1>
-        <p>Each payment is posted as a balanced pair of entries, and every entry stays on the record.</p>
-        <table className="demo-ledger">
-          <thead><tr><th>Entry</th><th>Debit</th><th>Credit</th></tr></thead>
-          <tbody>
-            <tr><td>Your account</td><td className="money">₹1,200.00</td><td /></tr>
-            <tr><td>Recipient</td><td /><td className="money">₹1,200.00</td></tr>
-            <tr className="sum"><td>Balance</td><td className="money money-total">₹1,200.00</td><td className="money money-total">₹1,200.00</td></tr>
-          </tbody>
-        </table>
+      <section className="auth-aside">
+        <Rosette className="hero-rosette" rings={10} spin />
+        <div className="aside-copy">
+          <Brand />
+          <h1>Every payment leaves a record.</h1>
+          <ul className="assurances">
+            <li>Each payment is posted as a balanced pair of ledger entries.</li>
+            <li>Ledger entries are never edited or deleted.</li>
+            <li>Sign-ins are short-lived and every sensitive action is logged.</li>
+          </ul>
+        </div>
       </section>
       <section className="auth-form">
         <form onSubmit={submit} noValidate>
           <h2>Sign in</h2>
+          <p className="lede">Welcome back. Your accounts are one step away.</p>
           {state?.notice && <p className="notice" role="status">{state.notice}</p>}
           <Field label="Username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required autoFocus />
           <Field label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />

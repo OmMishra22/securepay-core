@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { Field, FormError } from '../components/Field';
+import { Brand } from '../components/Shell';
 
 export function Register() {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ export function Register() {
     <div className="auth-page single">
       <section className="auth-form">
         <form onSubmit={submit} noValidate>
+          <Brand />
           <h2>Open an account</h2>
           <Field label="Full name" autoComplete="name" value={f.fullName} onChange={set('fullName')} required />
           <Field label="Email" type="email" autoComplete="email" value={f.email} onChange={set('email')} required />

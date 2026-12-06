@@ -105,6 +105,7 @@ class TransactionSagaServiceTest {
 
         assertThat(response.getStatus()).isEqualTo("COMPLETED");
         assertThat(response.getFromUserBalance()).isEqualByComparingTo("89.90");
+        assertThat(response.getToUserBalance()).as("the sender must not learn the recipient's balance").isNull();
         ArgumentCaptor<HttpEntity<Map<String, Object>>> captor = ArgumentCaptor.forClass(HttpEntity.class);
         verify(rest, times(1)).postForObject(argThat(path("/ledger/journals")), captor.capture(), eq(String.class));
         Map<String, Object> journal = captor.getValue().getBody();
@@ -503,5 +504,22 @@ class TransactionSagaServiceTest {
         ArgumentCaptor<com.securepay.payment.model.OutboxEvent> captor = ArgumentCaptor.forClass(com.securepay.payment.model.OutboxEvent.class);
         verify(outbox).save(captor.capture());
         assertThat(captor.getValue().getEventType()).isEqualTo("PAYMENT_NEEDS_REVIEW");
+    }
+
+    @Test
+    void historyEntriesAreSeenFromTheCallersViewpointNewestFirstWithoutInternals() {
+        Transaction sent = new Transaction(1L, 2L, new BigDecimal("10.50"), "k1");
+        sent.setId(1L);
+        sent.setCreatedAt(java.time.Instant.parse("2026-12-01T10:00:00Z"));
+        Transaction received = new Transaction(3L, 1L, new BigDecimal("4.00"), "k2");
+        received.setId(2L);
+        received.setCreatedAt(java.time.Instant.parse("2026-12-02T10:00:00Z"));
+        when(repo.findByFromUserIdOrToUserId(1L, 1L)).thenReturn(java.util.List.of(sent, received));
+
+        var entries = service.getHistoryEntries(1L);
+
+        assertThat(entries).extracting(e -> e.id() + ":" + e.direction() + ":" + e.counterpartyId())
+                .containsExactly("2:RECEIVED:3", "1:SENT:2");
+        assertThat(entries.get(1).amount()).isEqualByComparingTo("10.50");
     }
 }

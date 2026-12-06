@@ -29,6 +29,7 @@ import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Customer data isolation and permission checks, enforced server-side. */
@@ -74,19 +75,48 @@ class UserSecurityTest {
     }
 
     @Test
-    void depositAndPaymentRequireOwnershipAndPermission() throws Exception {
+    void customersCannotFundThemselvesAndPaymentsRequireOwnership() throws Exception {
         String deposit = "{\"amount\":100,\"description\":\"x\"}";
+        // A customer can never credit their own account, even with a stale token that still carries the old permission.
         mvc.perform(post("/users/1/deposit").with(token(1L, "DEPOSIT_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
-                .andExpect(status().isOk());
-        mvc.perform(post("/users/2/deposit").with(token(1L, "DEPOSIT_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/users/1/deposit").with(token(1L, "ACCOUNT_READ_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
+        mvc.perform(post("/users/1/deposit").with(token(1L, "ACCOUNT_READ_OWN", "PAYMENT_CREATE_OWN")).contentType(MediaType.APPLICATION_JSON).content(deposit))
                 .andExpect(status().isForbidden());
+        verifyNoInteractions(balances);
 
         String pay = "{\"toUserId\":2,\"amount\":5}";
         mvc.perform(post("/users/2/payments").with(token(1L, "PAYMENT_CREATE_OWN")).contentType(MediaType.APPLICATION_JSON).content(pay))
                 .andExpect(status().isForbidden());
         verifyNoInteractions(paymentClient);
+    }
+
+    @Test
+    void payeeLookupShowsOnlyAMaskedNameToCustomersWhoCanPay() throws Exception {
+        when(users.findById(7L)).thenReturn(Optional.of(new User("Asha Menon", "asha@example.com", "9999999999")));
+        mvc.perform(get("/users/7/payee").with(token(1L, "PAYMENT_CREATE_OWN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.displayName").value("Asha M."))
+                .andExpect(jsonPath("$.email").doesNotExist())
+                .andExpect(jsonPath("$.phone").doesNotExist());
+        mvc.perform(get("/users/7/payee").with(token(1L, "ACCOUNT_READ_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/users/7/payee")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void payeeLookupForUnknownIdIsNotFound() throws Exception {
+        when(users.findById(99L)).thenReturn(Optional.empty());
+        mvc.perform(get("/users/99/payee").with(token(1L, "PAYMENT_CREATE_OWN"))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void senderNeverSeesTheRecipientsBalance() throws Exception {
+        var reply = new com.securepay.user.model.UserPaymentResponse(5L, "COMPLETED", "ok", BigDecimal.TEN, new BigDecimal("12345.00"));
+        when(paymentClient.initiate(any())).thenReturn(reply);
+        mvc.perform(post("/users/1/payments").with(token(1L, "PAYMENT_CREATE_OWN")).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"toUserId\":2,\"amount\":5}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.fromUserBalance").value(10))
+                .andExpect(jsonPath("$.toUserBalance").doesNotExist());
     }
 
     @Test

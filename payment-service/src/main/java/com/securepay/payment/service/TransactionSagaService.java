@@ -218,7 +218,7 @@ public class TransactionSagaService {
         clearSchedule(txn);
         txn = store.transition(txn, TransactionState.COMPLETED, "LEDGER_POSTED", "journal PAYMENT:" + txn.getId());
         BigDecimal fromBalance = withBalances ? balanceOrNull(from.id()) : null;
-        BigDecimal toBalance = withBalances ? balanceOrNull(to.id()) : null;
+        BigDecimal toBalance = null; // a sender must never learn the recipient's balance
         logger.info("Payment completed txnId={}", txn.getId());
         return response(txn, correlationId, "Payment completed successfully", fromBalance, toBalance);
     }
@@ -370,6 +370,22 @@ public class TransactionSagaService {
     private void reverseJournal(Long journalId, String reason) {
         restTemplate.postForObject(URI.create(ledgerUrl + "/ledger/journals/" + journalId + "/reverse"),
                 new HttpEntity<>(Map.of("reason", reason), jsonHeaders(ledgerUser, ledgerPassword)), String.class);
+    }
+
+    public record HistoryEntry(Long id, String direction, Long counterpartyId, BigDecimal amount, String state, Instant createdAt) {
+    }
+
+    /** Newest first, at most 100, from the viewpoint of {@code userId}. Internal fields (reasons, leases) are not exposed. */
+    public List<HistoryEntry> getHistoryEntries(Long userId) {
+        return transactionRepository.findByFromUserIdOrToUserId(userId, userId).stream()
+                .sorted(java.util.Comparator.comparing(Transaction::getCreatedAt).reversed().thenComparing(Transaction::getId, java.util.Comparator.reverseOrder()))
+                .limit(100)
+                .map(t -> {
+                    boolean sent = userId.equals(t.getFromUserId());
+                    return new HistoryEntry(t.getId(), sent ? "SENT" : "RECEIVED", sent ? t.getToUserId() : t.getFromUserId(),
+                            t.getAmount(), t.getState().name(), t.getCreatedAt());
+                })
+                .toList();
     }
 
     public String getHistory(Long userId) {
