@@ -11,7 +11,7 @@ public class PaymentEventListener {
         this.handler = handler;
     }
 
-    @KafkaListener(id = "payment-events", topics = "${notification.consumer.topic}",
+    @KafkaListener(id = "payment-events", groupId = "${spring.kafka.consumer.group-id}", topics = "${notification.consumer.topic}",
             autoStartup = "${notification.consumer.enabled:true}")
     public void onMessage(String payload) {
         handler.handle(payload); // offset is committed only after the transaction in handle() commits

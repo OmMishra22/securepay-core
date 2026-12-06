@@ -1,7 +1,7 @@
 # SecurePayCore - API Reference Guide
 
 ## BASE URLS
-- **Public API Gateway**: `http://localhost:8080`
+- **Public entry point (gateway + UI)**: `http://localhost:3000`; backend services are no longer published on host ports (use `docker compose exec` or the gateway routes below)
 - **Internal Services**: Not directly accessible (hidden on internal network)
 
 ---
