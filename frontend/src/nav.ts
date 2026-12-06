@@ -23,6 +23,7 @@ export const NAV: NavGroup[] = [
     title: 'Operations',
     items: [
       { to: '/ops/payments', label: 'Payments', permission: 'PAYMENT_READ_ANY' },
+      { to: '/ops/funding', label: 'Funding', permission: ['FUNDING_REQUEST', 'FUNDING_APPROVE'] },
       { to: '/ops/approvals', label: 'Approvals', permission: ['PAYMENT_REVERSE_REQUEST', 'PAYMENT_REVERSE_APPROVE'] },
       { to: '/ops/reconciliation', label: 'Reconciliation', permission: 'RECONCILIATION_READ' },
     ],

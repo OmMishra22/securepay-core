@@ -5,6 +5,7 @@ import { Shell } from './components/Shell';
 import { Activity } from './pages/Activity';
 import { Approvals } from './pages/Approvals';
 import { Audit } from './pages/Audit';
+import { Funding } from './pages/Funding';
 import { Payments } from './pages/Payments';
 import { Reconciliation } from './pages/Reconciliation';
 import { Users } from './pages/Users';
@@ -25,6 +26,7 @@ export function AppRoutes() {
           <Route path="send" element={<Send />} />
           <Route path="activity" element={<Activity />} />
           <Route path="ops/payments" element={<Payments />} />
+          <Route path="ops/funding" element={<Funding />} />
           <Route path="ops/approvals" element={<Approvals />} />
           <Route path="ops/reconciliation" element={<Reconciliation />} />
           <Route path="admin/users" element={<Users />} />

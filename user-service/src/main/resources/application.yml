@@ -13,3 +13,8 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+securepay:
+  funding:
+    max-amount: ${FUNDING_MAX_AMOUNT:1000000.00}
+    expiry-hours: ${FUNDING_EXPIRY_HOURS:24}
