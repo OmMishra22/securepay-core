@@ -94,6 +94,14 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
 
+    /** The authoritative statement: everything the ledger has posted to this customer's account. */
+    @PreAuthorize("hasAuthority('LEDGER_READ_ANY') or (hasAuthority('ACCOUNT_READ_OWN') and @ownership.owns(authentication, #id))")
+    @GetMapping("/{id}/statement")
+    public java.util.List<com.securepay.user.service.LedgerClient.StatementLine> statement(@PathVariable Long id,
+                                                                                         @RequestParam(defaultValue = "50") int size) {
+        return balanceService.statement(id, size);
+    }
+
     /**
      * Deposit funds into a user's account.
      * Uses double-entry bookkeeping:

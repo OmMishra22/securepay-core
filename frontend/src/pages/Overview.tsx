@@ -5,10 +5,9 @@ import { useAuth } from '../auth/AuthContext';
 import { CountUp } from '../components/CountUp';
 import { formatMoney } from '../components/Money';
 import { Rosette } from '../components/Rosette';
-import { describeStatus } from '../lib/status';
+import { describeLine, type StatementLine } from '../lib/statement';
 
 interface Balance { balance: number; name: string }
-interface Entry { id: number; direction: 'SENT' | 'RECEIVED'; counterpartyId: number; amount: number; state: string; createdAt: string }
 
 type Load<T> = { state: 'loading' } | { state: 'error'; message: string } | { state: 'ok'; data: T };
 
@@ -38,7 +37,7 @@ function CopyId({ id }: { id: number }) {
 
 function Customer({ cid }: { cid: number }) {
   const balance = useLoad<Balance>(`/users/${cid}/balance`);
-  const history = useLoad<Entry[]>(`/payments/user/${cid}`);
+  const history = useLoad<StatementLine[]>(`/users/${cid}/statement?size=5`);
   const recent = history.state === 'ok' && Array.isArray(history.data) ? history.data.slice(0, 5) : [];
   return (
     <>
@@ -64,28 +63,25 @@ function Customer({ cid }: { cid: number }) {
       </p>
 
       <section className="recent" aria-labelledby="act">
-        <h2 id="act">Recent payments</h2>
+        <h2 id="act">Recent activity</h2>
         {history.state === 'loading' && <p className="muted">Loading…</p>}
         {history.state === 'error' && <p className="form-error" role="alert">{history.message}</p>}
         {history.state === 'ok' && recent.length === 0 && (
-          <p className="empty">No payments yet. Once money moves in or out, it appears here.</p>
+          <p className="empty">Nothing yet. Once money moves in or out, it appears here.</p>
         )}
         {recent.length > 0 && (
           <ul className="entries">
             {recent.map((e) => {
-              const s = describeStatus(e.state);
-              const moved = e.state === 'COMPLETED';
+              const d = describeLine(e);
               return (
-                <li key={e.id}>
-                  <span className={`dir ${e.direction === 'SENT' ? 'out' : 'in'}`} aria-hidden="true">{e.direction === 'SENT' ? '↗' : '↙'}</span>
+                <li key={e.entryId}>
+                  <span className={`dir ${d.credit ? 'in' : 'out'}`} aria-hidden="true">{d.credit ? '↙' : '↗'}</span>
                   <span className="what">
-                    {e.direction === 'SENT' ? 'Sent to' : 'Received from'} customer {e.counterpartyId}
+                    {d.title}
                     <time dateTime={e.createdAt}>{when(e.createdAt)}</time>
                   </span>
-                  <span className={`badge ${s.tone}`}>{s.label}</span>
-                  <span className={`money amt ${moved ? (e.direction === 'SENT' ? 'money-debit' : 'money-credit') : ''}`}>
-                    {moved ? (e.direction === 'SENT' ? '−' : '+') : ''}{formatMoney(e.amount)}
-                  </span>
+                  <span />
+                  <span className={`money amt ${d.credit ? 'money-credit' : 'money-debit'}`}>{d.credit ? '+' : '−'}{formatMoney(e.amount)}</span>
                 </li>
               );
             })}

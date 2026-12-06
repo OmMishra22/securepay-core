@@ -214,3 +214,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Tests written, NOT run (no Maven Central in sandbox): `FundingServiceTest` (8), `FundingSecurityTest` (4). Frontend: `npm test` 58/58, `tsc -b` clean, `vite build` OK.
 - Staff must sign in again to get the new permissions. This is now the only way to credit an account.
 - Next: Phase 7.5 configuration/maker-checker UI for config-service, then Phase 8 (one-click scripts, monitoring, CI, least-privilege DB users).
+
+## Phase 7.4b merged (PR #19, owner verified) · Phase 7.4c — Ledger statement (branch `transformation/phase-7-4c-statement`) — NOT YET VERIFIED by owner
+- Owner finding: staff funding did not appear in the customer's Activity (Activity only listed payment sagas). Fix: ledger-backed statement. New ledger endpoint `GET /ledger/accounts/{id}/statement`, user-service `GET /users/{id}/statement` (own-only or LEDGER_READ_ANY), Activity now has Statement (default, all ledger entries) and Payment status tabs; Overview "Recent activity" reads the statement.
+- Owner finding: IntelliJ could not connect to MySQL on 3307: host port was deliberately unpublished (only 3000 is). Added `docker-compose.dev-db.yml` (loopback-only 127.0.0.1:3307, dev inspection).
+- Tests written, NOT run (no Maven in sandbox): ledger `StatementControllerTest` (2), user-service `BalanceServiceTest` + `UserSecurityTest` additions. Frontend 60/60, `tsc -b` clean, `vite build` OK.
+- Known issue (Phase 8): MySQL root password is the literal `securepay` in docker-compose.yml and services connect as root; move to `.env` and least-privilege per-service DB users.
