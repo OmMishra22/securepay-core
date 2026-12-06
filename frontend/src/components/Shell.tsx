@@ -22,7 +22,7 @@ export function Brand() {
 export function Shell() {
   const { claims, can, logout } = useAuth();
   const navigate = useNavigate();
-  const items = NAV.flatMap((g) => g.items).filter((i) => !i.permission || can(i.permission));
+  const items = NAV.flatMap((g) => g.items).filter((i) => !i.permission || [i.permission].flat().some(can));
   const restricted = claims?.mustChangePassword;
 
   return (
