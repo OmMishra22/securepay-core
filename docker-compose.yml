@@ -196,6 +196,20 @@ services:
       - internal
     restart: unless-stopped
 
+  frontend:
+    build: ./frontend
+    image: securepay/frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - auth-service
+      - user-service
+      - payment-service
+    networks:
+      - public
+      - internal
+    restart: unless-stopped
+
 volumes:
   kafka-data:
   mysql-data:

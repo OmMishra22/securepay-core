@@ -511,3 +511,7 @@ Version: 1.0
 
 ## audit (Phase 6.3)
 `GET /admin/audit?page=&size=&actor=&action=&outcome=` (AUDIT_READ) exact-match filters, newest first. `GET /payments/{id}/events` returns saga history including `actor` for operator-initiated steps. `POST /payments/{id}/manual-review/retry` now records the caller as actor.
+
+
+## Gateway routes (Phase 7.1, http://localhost:3000)
+`/api/auth/*` -> auth-service `/auth/*` (login, refresh, logout, register, change-password, me); `/api/admin/*`, `/api/users/*`, `/api/payments/*`, `/api/config/*`, `/api/notifications/*` map to the same path on their services; `/api/ledger/reconciliation/*` -> ledger-service `/ledger/reconciliation/*`. Any other `/api/` path returns 404. Sign-in is limited to 10 requests/minute per address (429).
