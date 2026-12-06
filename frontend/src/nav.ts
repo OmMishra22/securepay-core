@@ -19,5 +19,12 @@ export const NAV: NavGroup[] = [
       { to: '/activity', label: 'Activity', permission: 'PAYMENT_READ_OWN' },
     ],
   },
+  {
+    title: 'Administration',
+    items: [
+      { to: '/admin/users', label: 'Users', permission: 'USER_READ' },
+      { to: '/admin/audit', label: 'Audit log', permission: 'AUDIT_READ' },
+    ],
+  },
   { title: 'Account', items: [{ to: '/security', label: 'Security' }] },
 ];
