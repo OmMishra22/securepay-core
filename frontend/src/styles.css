@@ -117,3 +117,31 @@ button.primary:disabled { opacity: .5; cursor: not-allowed; }
 .alt { margin-top: 1.25rem; color: var(--ink-soft); }
 @media (max-width: 860px) { .auth-page { grid-template-columns: 1fr; } .auth-aside { display: none; } }
 @media (prefers-reduced-motion: no-preference) { button.primary { transition: filter .15s; } }
+
+/* Payments */
+.money-credit { color: var(--credit); }
+.notice.ok { border-color: var(--credit); }
+.quick { display: flex; gap: 1.25rem; margin: .75rem 0 0; flex-wrap: wrap; }
+.actions { display: flex; gap: .75rem; flex-wrap: wrap; align-items: center; margin-top: 1rem; }
+button.secondary, a.secondary.button { background: transparent; color: var(--pen); border: 1px solid var(--pen); border-radius: var(--radius); padding: .6rem 1.1rem; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+button.secondary:disabled { opacity: .5; cursor: not-allowed; }
+.summary { margin: 0 0 1rem; }
+.summary div { display: flex; justify-content: space-between; gap: 1rem; padding: .55rem 0; border-top: 1px solid var(--rule); }
+.summary div:first-child { border-top: 0; }
+.summary dt { color: var(--ink-soft); }
+.summary dd { margin: 0; font-weight: 600; text-align: right; }
+.result { border-left-width: 4px; }
+.result.ok { border-left-color: var(--credit); }
+.result.bad { border-left-color: var(--debit); }
+.result.wait { border-left-color: var(--pen); }
+.table-wrap { overflow-x: auto; padding: .5rem 1rem; }
+table.ledger { width: 100%; border-collapse: collapse; }
+table.ledger th { text-align: left; font-weight: 600; color: var(--ink-soft); padding: .5rem .6rem; border-bottom: 2px solid var(--ink); }
+table.ledger td { padding: .6rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+table.ledger .num { text-align: right; white-space: nowrap; }
+table.ledger tr.dim td { color: var(--ink-soft); }
+.badge { display: inline-block; padding: .1rem .55rem; border-radius: 999px; font-size: .85rem; border: 1px solid currentColor; white-space: nowrap; }
+.badge.ok { color: var(--credit); }
+.badge.bad { color: var(--debit); }
+.badge.wait { color: var(--pen); }
+.badge.neutral { color: var(--ink-soft); }

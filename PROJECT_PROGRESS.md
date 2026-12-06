@@ -183,3 +183,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Next: 7.2 customer portal (transfer with idempotency key, deposit, transaction history, structured JSON history endpoint in payment-service).
 - 7.1 run-through findings (owner, Docker Desktop): images needed fixes for flaky downloads and test compilation (done); services stayed `Created` after a start error (suspected host-port conflict, e.g. 8080/3307 already used on the owner's PC). Fix: backend services and MySQL no longer publish host ports; only the gateway (3000) is exposed, which matches the security design. Kafka consumer group is now `notification-service` (the listener id had silently become the group id).
 
+
+## Phase 7.2 — Customer portal (branch `transformation/phase-7-2-customer-portal`) — NOT YET VERIFIED by owner
+- Frontend: Send money (payee check → review → send; one Idempotency-Key per logical payment, reused on "Check again"; timeout/5xx = "confirming, do not send again"), Add funds (sandbox deposit, labelled simulated), Activity (history, status badges, polls while non-terminal), Overview shows customer ID + quick actions.
+- Backend: recipient balance no longer returned to the sender (payment-service + user-service); `GET /payments/user/{id}` structured history (own-only, newest first, max 100); `GET /users/{id}/payee` returns masked name only.
+- Sandbox results: frontend `npm test` 35/35, `tsc -b` clean, `vite build` OK. Java NOT compiled in sandbox (no Maven Central): owner must run `mvn clean test` in payment-service and user-service.
+- Known: payee lookup lets any customer confirm whether an ID exists (masked name only); rate-limited at the gateway.

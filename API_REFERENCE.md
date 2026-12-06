@@ -515,3 +515,9 @@ Version: 1.0
 
 ## Gateway routes (Phase 7.1, http://localhost:3000)
 `/api/auth/*` -> auth-service `/auth/*` (login, refresh, logout, register, change-password, me); `/api/admin/*`, `/api/users/*`, `/api/payments/*`, `/api/config/*`, `/api/notifications/*` map to the same path on their services; `/api/ledger/reconciliation/*` -> ledger-service `/ledger/reconciliation/*`. Any other `/api/` path returns 404. Sign-in is limited to 10 requests/minute per address (429).
+
+
+## Customer portal additions (7.2)
+- `GET /api/payments/user/{customerId}` (PAYMENT_READ_OWN, own only) → `[{id, direction SENT|RECEIVED, counterpartyId, amount, state, createdAt}]`, newest first, max 100.
+- `GET /api/users/{id}/payee` (PAYMENT_CREATE_OWN) → `{id, displayName}` masked; 404 if unknown.
+- `POST /api/users/{id}/payments` no longer returns the recipient's balance (`toUserBalance` is null).

@@ -190,7 +190,22 @@ public class UserController {
         // The ledger enforces sufficient funds atomically under a row lock; a pre-check here would only be
         // a racy duplicate of that rule, so the payment is submitted directly.
         UserPaymentResponse response = paymentClient.initiate(request);
+        if (response != null) {
+            response.setToUserBalance(null); // never reveal the recipient's balance to the sender
+        }
         return ResponseEntity.ok(response);
+    }
+
+    /**
+     * Confirm who a payment would go to. Any customer allowed to pay may ask; only a masked name is returned.
+     */
+    @PreAuthorize("hasAuthority('PAYMENT_CREATE_OWN')")
+    @GetMapping("/{id}/payee")
+    public ResponseEntity<com.securepay.user.model.PayeeView> getPayee(@PathVariable Long id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("No customer found with that ID"));
+        return ResponseEntity.ok(new com.securepay.user.model.PayeeView(user.getId(),
+                com.securepay.user.model.PayeeView.mask(user.getName())));
     }
 
     /**

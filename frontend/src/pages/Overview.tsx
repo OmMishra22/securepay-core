@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Money } from '../components/Money';
@@ -34,6 +35,8 @@ function Customer({ cid }: { cid: number }) {
         {balance.state === 'loading' && <p className="muted">Loading…</p>}
         {balance.state === 'error' && <p className="form-error" role="alert">{balance.message}</p>}
         {balance.state === 'ok' && <p className="big"><Money value={balance.data.balance} total /></p>}
+        <p className="hint">Your customer ID is <strong>{cid}</strong>. Share it so people can pay you.</p>
+        <p className="quick"><Link to="/send">Send money</Link><Link to="/deposit">Add funds</Link><Link to="/activity">All activity</Link></p>
       </section>
       <section className="panel" aria-labelledby="act">
         <h2 id="act">Recent activity</h2>

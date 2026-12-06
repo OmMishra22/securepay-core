@@ -96,4 +96,10 @@ public class PaymentController {
     public ResponseEntity<String> getHistory(@PathVariable Long userId) {
         return ResponseEntity.ok(sagaService.getHistory(userId));
     }
+
+    @GetMapping("/user/{userId}")
+    @PreAuthorize("hasAuthority('PAYMENT_READ_OWN') and @ownership.owns(authentication, #userId)")
+    public ResponseEntity<java.util.List<TransactionSagaService.HistoryEntry>> getHistoryEntries(@PathVariable Long userId) {
+        return ResponseEntity.ok(sagaService.getHistoryEntries(userId));
+    }
 }

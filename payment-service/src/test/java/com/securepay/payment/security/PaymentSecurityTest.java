@@ -53,6 +53,7 @@ class PaymentSecurityTest {
         ok.setCorrelationId("k1");
         when(saga.processPayment(any(), any())).thenReturn(ok);
         when(saga.getHistory(any())).thenReturn("");
+        when(saga.getHistoryEntries(any())).thenReturn(java.util.List.of());
         when(saga.requestReversal(any(), anyString())).thenReturn(new PaymentView(5L, 1L, 2L, BigDecimal.TEN,
                 "REVERSED", "c", null, "x", 0, null, null, Instant.now(), Instant.now()));
         when(saga.retryManualReview(any(), any())).thenReturn(new PaymentView(5L, 1L, 2L, BigDecimal.TEN,
@@ -125,6 +126,14 @@ class PaymentSecurityTest {
     void manualRetryNeedsItsOwnPermission() throws Exception {
         mvc.perform(post("/payments/5/manual-review/retry").with(token(null, "PAYMENT_REVERSE_REQUEST"))).andExpect(status().isForbidden());
         mvc.perform(post("/payments/5/manual-review/retry").with(token(null, "SAGA_MANUAL_RETRY"))).andExpect(status().isOk());
+    }
+
+    @Test
+    void structuredHistoryIsOwnOnly() throws Exception {
+        mvc.perform(get("/payments/user/1").with(token(1L, "PAYMENT_READ_OWN"))).andExpect(status().isOk());
+        mvc.perform(get("/payments/user/2").with(token(1L, "PAYMENT_READ_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/payments/user/1").with(token(1L))).andExpect(status().isForbidden());
+        mvc.perform(get("/payments/user/1")).andExpect(status().isUnauthorized());
     }
 
     @Test
