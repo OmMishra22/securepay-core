@@ -1,6 +1,6 @@
 # Local inspection only: publishes MySQL on the loopback interface so IntelliJ/DBeaver can connect.
 #   docker compose -f docker-compose.yml -f docker-compose.dev-db.yml up -d --force-recreate mysql
-# Connect to 127.0.0.1:3307 as root (password: see MYSQL_ROOT_PASSWORD in docker-compose.yml).
+# Connect to 127.0.0.1:3307 as root (password: MYSQL_ROOT_PASSWORD in your .env).
 # Never use this file on a shared or public host.
 #
 # Why the extra network: the base file puts MySQL only on the `internal: true` network, and Docker never
