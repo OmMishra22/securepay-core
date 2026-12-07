@@ -1,3 +1,5 @@
+> **Note:** parts of this reference describe the original prototype and are out of date. The current behaviour is defined by the code, the end-to-end tests in `e2e/`, and `ARCHITECTURE_DECISIONS.md`.
+
 # SecurePayCore - API Reference Guide
 
 ## BASE URLS

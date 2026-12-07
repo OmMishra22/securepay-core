@@ -1,113 +1,145 @@
 # SecurePay Core
 
-SecurePay Core is a distributed digital payments platform built with Spring Boot microservices. It demonstrates a UPI-like payment flow with saga-based transaction orchestration, compensating reversals, idempotent retries, and Docker-based internal service isolation.
+A digital banking and payments platform built as Spring Boot microservices, with a React web app, designed around
+financial correctness: a double-entry ledger, idempotent payments, saga orchestration with compensation, maker-checker
+approvals, role-based access control and full auditability.
 
-## Services
+It is a portfolio and learning project. It does **not** connect to any real payment network and has not been certified
+or assessed against PCI DSS or any banking standard.
 
-- `user-service`: Public-facing user and payment initiation gateway.
-- `payment-service`: Internal transaction orchestrator and saga engine.
-- `ledger-service`: Internal ledger and balance management service.
-- `notification-service`: Internal notification event handler.
-- `mysql`: Shared MySQL database backend.
+## What it does
+
+| Area | What is implemented |
+|---|---|
+| Authentication | Sign-in with RS256-signed JWT access tokens and single-use rotating refresh tokens, lockout after failed attempts, forced password change for temporary passwords |
+| Authorization | Role-based permissions enforced on the backend for every endpoint; customers can only reach their own account |
+| Administration | Create, deactivate and unlock users, assign roles, reset passwords, browse the audit trail |
+| Customer banking | Balance, send money (payee check, review, confirmation), statement, payment status |
+| Payments | Saga orchestration, idempotency keys, compensating reversals, an explicit "unknown outcome" state instead of guessing on timeouts, clear refusal reasons shown to the customer |
+| Ledger | Double-entry journals, immutable entries (database triggers), no deletes, reversals as new entries |
+| Funding | Accounts are credited only through a reviewed funding request: one person requests, a different person approves |
+| Configuration | Parameters (limits, switches) kept in a database with history; changes go through maker-checker |
+| Events | Transactional outbox publishing to Kafka |
+| Reconciliation | Ledger integrity checks and payments-versus-ledger checks, with findings |
+| Operations | Docker one-click start, health checks, Prometheus metrics, Grafana dashboard, CI |
 
 ## Architecture
 
-- Spring Boot MVC, Spring Data JPA, Spring Security
-- REST APIs with JSON
-- Microservices with internal/external Docker networks
-- Saga-based transaction orchestration with idempotent state transitions
-- Compensating reversal support for partial failures
-
-## Prerequisites
-
-Before running SecurePay Core, ensure you have the following installed:
-
-- **Java 11+**: [Download](https://www.oracle.com/java/technologies/downloads/)
-- **Maven 3.8+**: [Download](https://maven.apache.org/download.cgi)
-- **Docker & Docker Compose**: [Download Docker Desktop](https://www.docker.com/products/docker-desktop)
-
-Verify installation:
-```bash
-java -version
-mvn -version
-docker --version
-docker compose --version
+```mermaid
+flowchart LR
+  B[Browser] --> G[nginx gateway :3000<br/>React app + /api routes]
+  G --> A[auth-service<br/>users, roles, JWT, audit]
+  G --> U[user-service<br/>customers, funding, balance]
+  G --> P[payment-service<br/>saga, approvals, recon]
+  G --> C[config-service<br/>parameters, maker-checker]
+  G --> N[notification-service]
+  U --> P
+  P --> L[ledger-service<br/>double-entry journals]
+  P -. config .-> C
+  P --> K[(Kafka)]
+  K --> N
+  A & U & P & C & L & N --> M[(MySQL<br/>one database + user per service)]
+  PR[Prometheus] -. scrapes :8081 .-> A & U & P & C & L & N
+  GF[Grafana :3001] --> PR
 ```
 
-## Quick Start
+Only the gateway (port 3000) and Grafana (loopback only, port 3001) are reachable from the host. Services talk over an
+internal Docker network, each with its own database and its own least-privilege MySQL user. Health and metrics live on
+a private management port (8081) that the gateway never routes.
 
+Key decisions and their trade-offs are recorded in [ARCHITECTURE_DECISIONS.md](ARCHITECTURE_DECISIONS.md).
 
+## Run it
 
-### Manual Build
+Requirements: Docker Desktop (or Docker Engine with Compose v2). Nothing else; Java and Node are not needed to run.
 
-1. Build each service:
-   ```bash
-   cd user-service && mvn clean package -DskipTests && cd ..
-   cd payment-service && mvn clean package -DskipTests && cd ..
-   cd ledger-service && mvn clean package -DskipTests && cd ..
-   cd notification-service && mvn clean package -DskipTests && cd ..
-   ```
-
-2. Start Docker Compose:
-   ```bash
-   docker compose up --build
-   ```
-
-3. User service will be available at **http://localhost:8080**
-
-## Accessing the Services
-
-- **User Service (Public Gateway)**: http://localhost:8080
-- **Payment Service**: Internal only (not externally accessible)
-- **Ledger Service**: Internal only (not externally accessible)
-- **Notification Service**: Internal only (not externally accessible)
-- **MySQL**: localhost:3307 (root/securepay)
-
-## Database
-
-All services share a single MySQL database (v8.0) with separate schemas:
-- `userdb`: User service data
-- `paymentdb`: Payment transactions
-- `ledgerdb`: Account balances and ledger
-- `notificationdb`: Notification logs
-
-**MySQL Connection Details**:
-- Host: `mysql` (internal) or `localhost` (external)
-- Port: `3307`
-- Username: `root`
-- Password: `securepay`
-
-## Troubleshooting
-
-### Issue: Maven build fails with "mvn: command not found"
-**Solution**: Ensure Maven is installed and in your system PATH. Check: `mvn -version`
-
-### Issue: Docker build fails
-**Solution**: Ensure Docker daemon is running. Start Docker Desktop and try again.
-
-### Issue: "Cannot connect to MySQL" error
-**Solution**: Verify MySQL container is running:
-```bash
-docker ps | grep mysql
+**Windows (PowerShell or Command Prompt)**
 ```
-If not running, restart containers:
-```bash
-docker compose down
-docker compose up --build
+build-and-run.bat
+```
+**Linux / macOS**
+```
+./build-and-run.sh
 ```
 
-### Issue: Services fail to start
-**Solution**: Check service logs:
-```bash
-docker compose logs <service-name>
+The first run builds every image (several minutes), generates all secrets into a git-ignored `.env`, waits until every
+service is healthy, and prints the URLs:
+
+- Web app: http://localhost:3000
+- Grafana: http://localhost:3001 (user `admin`, password `GRAFANA_ADMIN_PASSWORD` in `.env`)
+
+The first administrator is created from `AUTH_BOOTSTRAP_ADMIN_*` in `.env` (random password) and must change it at first
+sign-in. There are no default credentials in the repository.
+
+| Script | Purpose |
+|---|---|
+| `build-and-run` | Build, start, wait for health, print URLs |
+| `stop-all` | Stop containers, **keep all data** |
+| `rebuild` | Rebuild images and restart |
+| `reset-environment` | Delete **all** data and volumes (asks you to type RESET) |
+
+### Try the flows
+
+1. Sign in as the administrator and change the password.
+2. **Users**: create an `OPERATOR` and a `FINANCE_APPROVER` (temporary passwords; they must change them at first sign-in).
+3. Register two customers from the sign-in page.
+4. As the operator, **Operations → Funding**: request a credit for a customer. As the finance approver, approve it.
+5. As the customer, send money to the other customer; open **Activity** for the statement and status.
+6. As the operator, run both reconciliations; as the administrator, open **Audit**.
+
+| Role | Can do |
+|---|---|
+| CUSTOMER | Own balance, payments, statement |
+| ADMIN | Users, roles, audit; reads configuration, proposes parameter changes |
+| OPERATOR | Payment investigation, reversal requests, funding requests, reconciliation runs |
+| FINANCE_APPROVER | Approves funding, reversals and configuration changes requested by others |
+| AUDITOR | Read-only: audit trail, any account's ledger, reconciliation results |
+
+## Tests and quality
+
+| What | How |
+|---|---|
+| Service unit and integration tests (Testcontainers) | `mvn clean verify` inside a service folder |
+| Frontend | `cd frontend && npm ci && npm test && npm run build` |
+| End-to-end through the gateway | `cd e2e && npm test` (needs a running stack and `E2E_ADMIN_PASSWORD`; see the header of `e2e/securepay.e2e.test.mjs`) |
+| CI | GitHub Actions builds and tests every service, the frontend, validates compose, builds all images and runs the end-to-end suite on the full stack |
+
+The end-to-end suite covers access control, maker-checker funding, idempotent replay, refusals, parallel payments that
+must never overspend, conservation of money, reconciliation and audit.
+
+## Repository layout
+
+```
+auth-service/          identity, JWT, roles, audit
+user-service/          customers, balance, funding requests, payment entry point
+payment-service/       saga engine, reversal approvals, payment reconciliation
+ledger-service/        double-entry ledger, statement, ledger reconciliation
+config-service/        parameter store with maker-checker
+notification-service/  event consumer
+frontend/              React 18 + TypeScript + Vite app and the nginx gateway
+mysql/                 database and user bootstrap
+monitoring/            Prometheus and Grafana provisioning
+e2e/                   end-to-end tests
+scripts/               launcher used by the .bat/.sh wrappers
 ```
 
-### Issue: Port already in use
-**Solution**: Change port mappings in `docker-compose.yml` or kill the process using the port.
+## Security notes
 
-## Notes
+- Passwords are bcrypt hashed; JWTs are signed with RS256 and short-lived (10 minutes); refresh tokens are single use.
+- Every protected endpoint checks a permission on the server; customer endpoints also check ownership.
+- Sensitive actions are audited; funding, reversals and configuration changes require a second person.
+- Secrets are generated locally into `.env` and never committed; services use per-service database users.
+- Local use is plain HTTP on localhost. Any real deployment must terminate TLS in front of the gateway.
 
-- Only `user-service` is exposed to the external `public` network.
-- `payment-service`, `ledger-service`, and `notification-service` are attached only to an internal Docker network.
-- The system uses a shared secret (`secret-key`) for internal requests and HTTP Basic auth for the public gateway.
-- Data persists in the `mysql-data` volume between container restarts.
+## Known limitations
+
+- Kafka runs without authentication or encryption (development setup).
+- The refresh token is kept in `sessionStorage`; moving it to an `HttpOnly` cookie is planned.
+- Access tokens stay valid until they expire (10 minutes) after a user is deactivated.
+- `user-service` still creates its schema with Hibernate `ddl-auto: update` rather than Flyway migrations.
+- Reconciliation endpoints have no per-account owner check (staff only).
+- Not load tested; no real payment network, KYC or regulatory integration.
+
+## Project history
+
+[PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) lists every completed unit, what was verified and how.
