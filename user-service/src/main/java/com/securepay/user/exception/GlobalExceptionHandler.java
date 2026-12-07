@@ -36,6 +36,13 @@ public class GlobalExceptionHandler {
         return buildResponse(ex.getMessage(), HttpStatus.SERVICE_UNAVAILABLE);
     }
 
+    @ExceptionHandler(PaymentRefusedException.class)
+    public ResponseEntity<Map<String, Object>> handlePaymentRefused(PaymentRefusedException ex) {
+        ResponseEntity<Map<String, Object>> base = buildResponse(ex.getMessage(), ex.getStatus());
+        base.getBody().put("errorCode", ex.getErrorCode());
+        return base;
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     public ResponseEntity<Map<String, Object>> handleForbidden(ForbiddenOperationException ex) {
         return buildResponse(ex.getMessage(), HttpStatus.FORBIDDEN);

@@ -85,12 +85,43 @@ describe('Send money', () => {
     expect(calls[1][1].headers['Idempotency-Key']).toBe(calls[0][1].headers['Idempotency-Key']);
   });
 
-  it('shows a definite refusal as an error and allows editing', async () => {
+  it('explains an insufficient-balance refusal in a dialog and allows editing', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { id: 9, displayName: 'Ra*** K***' }))
       .mockResolvedValueOnce(json(422, { errorCode: 'INSUFFICIENT_FUNDS', message: 'Insufficient funds' }));
     await open();
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
-    expect(await screen.findByText('Insufficient funds')).toBeTruthy();
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toMatch(/Insufficient balance/);
+    expect(dialog.textContent).toMatch(/Nothing was taken/);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+  });
+
+  it('names the limit when the amount is above the maximum', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { id: 9, displayName: 'Ra*** K***' }))
+      .mockResolvedValueOnce(json(400, { errorCode: 'AMOUNT_ABOVE_MAXIMUM', message: 'Amount exceeds the maximum of 100000.00' }));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog.textContent).toMatch(/Amount above the limit/);
+    expect(dialog.textContent).toMatch(/1,00,000\.00/);
+  });
+
+  it('explains a payment the ledger rejected (FAILED reply) and says no money moved', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { id: 9, displayName: 'Ra*** K***' }))
+      .mockResolvedValueOnce(json(200, { transactionId: 5, status: 'FAILED', failureCode: 'INSUFFICIENT_FUNDS', message: 'Insufficient balance', fromUserBalance: null }));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    expect((await screen.findByRole('alertdialog')).textContent).toMatch(/Insufficient balance/);
+    expect(screen.getByText(/No money was moved/)).toBeTruthy();
+  });
+
+  it('never shows a failure dialog for an unknown outcome', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, { id: 9, displayName: 'Ra*** K***' })).mockRejectedValueOnce(new TypeError('network'));
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    expect(await screen.findByText(/confirming this payment/)).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 });

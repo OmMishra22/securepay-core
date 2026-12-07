@@ -7,6 +7,7 @@ public class UserPaymentResponse {
     private java.math.BigDecimal fromUserBalance;     // Your balance after transaction
     private java.math.BigDecimal toUserBalance;       // Recipient balance after transaction
     private String correlationId;       // For idempotency tracking
+    private String failureCode;         // Set when the payment FAILED: why, as a stable code
 
     public UserPaymentResponse() {
     }
@@ -24,6 +25,14 @@ public class UserPaymentResponse {
         this.message = message;
         this.fromUserBalance = fromUserBalance;
         this.toUserBalance = toUserBalance;
+    }
+
+    public String getFailureCode() {
+        return failureCode;
+    }
+
+    public void setFailureCode(String failureCode) {
+        this.failureCode = failureCode;
     }
 
     public Long getTransactionId() {

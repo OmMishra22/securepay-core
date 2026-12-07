@@ -146,16 +146,16 @@ public class TransactionSagaService {
         try {
             policy = policyProvider.current();
         } catch (PolicyProvider.PolicyUnavailableException e) {
-            throw new ServiceUnavailableException("Payment policy is unavailable; please retry shortly");
+            throw new ServiceUnavailableException("POLICY_UNAVAILABLE", "Payment policy is unavailable; please retry shortly");
         }
         if (!policy.enabled()) {
-            throw new ServiceUnavailableException("New payments are temporarily disabled");
+            throw new ServiceUnavailableException("PAYMENTS_DISABLED", "New payments are temporarily disabled");
         }
         if (request.getAmount().compareTo(policy.minAmount()) < 0) {
-            throw new ValidationException("Amount is below the minimum of " + policy.minAmount().toPlainString());
+            throw new ValidationException("AMOUNT_BELOW_MINIMUM", "Amount is below the minimum of " + policy.minAmount().toPlainString());
         }
         if (request.getAmount().compareTo(policy.maxAmount()) > 0) {
-            throw new ValidationException("Amount exceeds the maximum of " + policy.maxAmount().toPlainString());
+            throw new ValidationException("AMOUNT_ABOVE_MAXIMUM", "Amount exceeds the maximum of " + policy.maxAmount().toPlainString());
         }
     }
 
@@ -468,6 +468,12 @@ public class TransactionSagaService {
                                      BigDecimal fromBalance, BigDecimal toBalance) {
         PaymentResponse r = new PaymentResponse(txn.getId(), txn.getState().name(), message, fromBalance, toBalance);
         r.setCorrelationId(correlationId);
+        if (txn.getState() == TransactionState.FAILED) {
+            // Customers get a clear, safe reason; the raw ledger text stays in the audit trail only.
+            FailureReasons.Reason reason = FailureReasons.classify(txn.getFailureReason());
+            r.setFailureCode(reason.code());
+            r.setMessage(reason.message());
+        }
         return r;
     }
 

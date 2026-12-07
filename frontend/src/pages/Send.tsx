@@ -2,14 +2,16 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { Dialog } from '../components/Dialog';
 import { Field, FormError } from '../components/Field';
 import { formatMoney } from '../components/Money';
 import { newIdempotencyKey, parseAmount } from '../lib/amount';
+import { explainPaymentProblem, type Problem } from '../lib/paymentProblems';
 import { describeStatus } from '../lib/status';
 import { rupeesInWords } from '../lib/words';
 
 interface Payee { id: number; displayName: string }
-interface Reply { transactionId: number; status: string; message: string; fromUserBalance: number | null }
+interface Reply { transactionId: number; status: string; message: string; failureCode?: string; fromUserBalance: number | null }
 
 type Step =
   | { name: 'form' }
@@ -26,6 +28,7 @@ export function Send() {
   const [step, setStep] = useState<Step>({ name: 'form' });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<Problem | null>(null);
   // One logical payment = one key. It is reused for retries of the same payment and renewed for a new one.
   const key = useRef<{ value: string; fingerprint: string } | null>(null);
 
@@ -62,6 +65,7 @@ export function Send() {
       });
       if (describeStatus(reply.status).settled) key.current = null;
       if (reply.status === 'COMPLETED' || reply.status === 'FAILED' || reply.status === 'REVERSED') {
+        if (reply.status === 'FAILED') setProblem(explainPaymentProblem({ code: reply.failureCode, message: reply.message }));
         setStep({ name: 'done', reply, payee, amount });
       } else {
         setStep({ name: 'unconfirmed', payee, amount, reason: reply.message });
@@ -70,7 +74,7 @@ export function Send() {
       if (err instanceof ApiError && err.status >= 400 && err.status < 500 && err.status !== 408 && err.status !== 429) {
         // A definite refusal: nothing was sent, so the next attempt is a new payment.
         key.current = null;
-        setError(err.message);
+        setProblem(explainPaymentProblem({ code: err.code, status: err.status, message: err.message }));
         setStep({ name: 'review', payee, amount });
       } else {
         // Timeout, network loss or a server error: the outcome is unknown, never assume it failed.
@@ -92,6 +96,12 @@ export function Send() {
   return (
     <>
       <header className="page-head"><h1>Send money</h1></header>
+      {problem && (
+        <Dialog title={problem.title} onClose={() => setProblem(null)}>
+          <p>{problem.body}</p>
+          <p className="muted">{problem.hint}</p>
+        </Dialog>
+      )}
 
       {step.name === 'form' && (
         <form className="panel narrow" onSubmit={check} noValidate>

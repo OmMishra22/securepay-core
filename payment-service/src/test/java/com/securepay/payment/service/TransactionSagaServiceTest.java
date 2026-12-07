@@ -128,7 +128,8 @@ class TransactionSagaServiceTest {
         PaymentResponse response = service.processPayment(request("500"), null);
 
         assertThat(response.getStatus()).isEqualTo("FAILED");
-        assertThat(response.getMessage()).contains("422").contains("INSUFFICIENT_FUNDS");
+        assertThat(response.getFailureCode()).isEqualTo("INSUFFICIENT_FUNDS");
+        assertThat(response.getMessage()).contains("Insufficient balance").doesNotContain("422").doesNotContain("ledger");
         assertThat(response.getFromUserBalance()).isNull();
         verify(rest, times(1)).postForObject(argThat(path("/ledger/journals")), any(HttpEntity.class), eq(String.class));
         verify(rest, never()).postForObject(argThat(path("/ledger/reverse")), any(), any());
@@ -438,9 +439,11 @@ class TransactionSagaServiceTest {
     @Test
     void amountAboveTheConfiguredMaximumIsRefusedBeforeAnyRowOrLedgerCall() {
         assertThatThrownBy(() -> service.processPayment(request("100000.01"), null))
-                .isInstanceOf(ValidationException.class).hasMessageContaining("maximum");
+                .isInstanceOf(ValidationException.class).hasMessageContaining("maximum")
+                .extracting("errorCode").isEqualTo("AMOUNT_ABOVE_MAXIMUM");
         assertThatThrownBy(() -> service.processPayment(request("0.001"), null))
-                .isInstanceOf(ValidationException.class).hasMessageContaining("minimum");
+                .isInstanceOf(ValidationException.class).hasMessageContaining("minimum")
+                .extracting("errorCode").isEqualTo("AMOUNT_BELOW_MINIMUM");
         verify(repo, never()).save(any());
         verifyNoInteractions(rest);
     }
@@ -449,11 +452,13 @@ class TransactionSagaServiceTest {
     void killSwitchAndUnavailablePolicyRefuseNewPaymentsWithoutSideEffects() {
         when(policy.current()).thenReturn(new PaymentPolicy(false, BigDecimal.ONE, BigDecimal.TEN));
         assertThatThrownBy(() -> service.processPayment(request("5"), null))
-                .isInstanceOf(com.securepay.payment.exception.ServiceUnavailableException.class).hasMessageContaining("disabled");
+                .isInstanceOf(com.securepay.payment.exception.ServiceUnavailableException.class).hasMessageContaining("disabled")
+                .extracting("errorCode").isEqualTo("PAYMENTS_DISABLED");
 
         when(policy.current()).thenThrow(new PolicyProvider.PolicyUnavailableException("none", null));
         assertThatThrownBy(() -> service.processPayment(request("5"), null))
-                .isInstanceOf(com.securepay.payment.exception.ServiceUnavailableException.class);
+                .isInstanceOf(com.securepay.payment.exception.ServiceUnavailableException.class)
+                .extracting("errorCode").isEqualTo("POLICY_UNAVAILABLE");
         verify(repo, never()).save(any());
         verifyNoInteractions(rest);
     }

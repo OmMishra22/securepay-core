@@ -532,3 +532,7 @@ Version: 1.0
 
 ## Account statement (7.4c)
 - `GET /api/users/{id}/statement?size=50` (ACCOUNT_READ_OWN own account, or LEDGER_READ_ANY) → newest-first ledger entries `[{entryId, journalId, reference, type, description, direction CREDIT|DEBIT, amount, createdAt}]`. Includes funding credits, payments sent/received and reversals. Internally reads `GET /ledger/accounts/{id}/statement` (internal secret).
+
+## Payment refusal reasons (7.5)
+Definite refusals carry a stable `errorCode` (and a clear `message`) so clients can explain them; nothing is created or moved:
+`AMOUNT_ABOVE_MAXIMUM`, `AMOUNT_BELOW_MINIMUM` (400), `PAYMENTS_DISABLED`, `POLICY_UNAVAILABLE` (503), `IDEMPOTENCY_KEY_REUSED` (422), plus 404 for an unknown recipient. A payment the ledger rejected returns 200 with `status: FAILED`, `failureCode` (`INSUFFICIENT_FUNDS`, `PAYMENT_REJECTED`) and a customer-safe `message` (no internal account IDs). Timeouts and 5xx remain unknown outcomes ("may still complete"), never failures.
