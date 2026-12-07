@@ -19,10 +19,16 @@ spring:
     enabled: true
 
 management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}   # separate port: not routed by the gateway, not published to the host
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: config-service
 
-config:
-  change-expiry-hours: ${CONFIG_CHANGE_EXPIRY_HOURS:24}

@@ -43,6 +43,7 @@ prepare_env() {
   need MYSQL_ROOT_PASSWORD "$root"
   for k in USER AUTH CONFIG PAYMENT LEDGER NOTIFICATION; do need "${k}_DB_PASSWORD" "$(secret 32)"; done
   need AUTH_BOOTSTRAP_ADMIN_USERNAME admin
+  need GRAFANA_ADMIN_PASSWORD "$(secret 24)"
   need AUTH_BOOTSTRAP_ADMIN_PASSWORD "Aa1$(secret 20)"
   need AUTH_BOOTSTRAP_ADMIN_EMAIL admin@securepay.local
   if [ "${#ADDED[@]}" -gt 0 ]; then echo "Generated: ${ADDED[*]}"; else echo ".env is complete."; fi
@@ -63,7 +64,7 @@ start() {
   docker compose "${args[@]}" || { show_failure; fail "The stack did not become healthy."; }
   step "Checking the gateway"
   if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 10 http://localhost:3000/healthz >/dev/null || { show_failure; fail "Services are healthy but http://localhost:3000 did not answer."; }; fi
-  printf '\nSecurePay Core is running.\n  Web app : http://localhost:3000\n  Admin   : %s  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)\n  Stop    : ./stop-all.sh  (keeps your data)    Reset: ./reset-environment.sh  (deletes ALL data)\n' "$(get AUTH_BOOTSTRAP_ADMIN_USERNAME)"
+  printf '\nSecurePay Core is running.\n  Web app : http://localhost:3000\n  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)\n  Admin   : %s  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)\n  Stop    : ./stop-all.sh  (keeps your data)    Reset: ./reset-environment.sh  (deletes ALL data)\n' "$(get AUTH_BOOTSTRAP_ADMIN_USERNAME)"
 }
 
 case "$CMD" in

@@ -1,4 +1,5 @@
 server:
+  forward-headers-strategy: native   # gateway overwrites X-Forwarded-For; services are not reachable from outside
   port: 8080
 
 spring:
@@ -19,21 +20,16 @@ spring:
     enabled: true
 
 management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}   # separate port: not routed by the gateway, not published to the host
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: auth-service
 
-auth:
-  issuer: ${AUTH_ISSUER:securepay-auth}
-  access-token-ttl: ${AUTH_ACCESS_TTL:10m}
-  refresh-token-ttl: ${AUTH_REFRESH_TTL:7d}
-  max-failed-attempts: ${AUTH_MAX_FAILED_ATTEMPTS:5}
-  lock-duration: ${AUTH_LOCK_DURATION:15m}
-  keys:
-    private-key-pem: ${AUTH_JWT_PRIVATE_KEY:}
-    public-key-pem: ${AUTH_JWT_PUBLIC_KEY:}
-  bootstrap:
-    admin-username: ${AUTH_BOOTSTRAP_ADMIN_USERNAME:}
-    admin-password: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:}
-    admin-email: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:}

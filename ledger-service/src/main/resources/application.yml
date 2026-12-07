@@ -29,3 +29,17 @@ spring:
     enabled: true
     baseline-on-migrate: true   # existing ledgerdb created by the old ddl-auto=update
     baseline-version: 0
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8081}   # separate port: not routed by the gateway, not published to the host
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: never
+  metrics:
+    tags:
+      application: ledger-service
