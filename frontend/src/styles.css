@@ -221,3 +221,12 @@ textarea { width: 100%; font: inherit; color: var(--text); padding: .6rem .8rem;
 .value { background: #eef0f8; border-radius: 6px; padding: .1rem .5rem; font-weight: 600; }
 .decide input { font: inherit; color: var(--text); padding: .6rem .8rem; border: 1px solid #b9bfd6; border-radius: 8px; background: #fbfbfe; }
 .decide label { font-weight: 600; }
+
+/* Dialog */
+.scrim { position: fixed; inset: 0; background: rgba(17, 20, 43, .55); display: grid; place-items: center; padding: 1rem; z-index: 20; animation: fade .15s ease-out; }
+.dialog { background: var(--sheet); border-radius: 14px; padding: 1.6rem; width: min(440px, 100%); border-top: 5px solid var(--debit); animation: rise .18s ease-out; }
+.dialog.wait { border-top-color: var(--wait); }
+.dialog h2 { font-size: 1.35rem; margin-bottom: .7rem; }
+.dialog p { margin: 0 0 .7rem; }
+@keyframes fade { from { opacity: 0; } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.98); } }

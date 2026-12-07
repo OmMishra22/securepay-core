@@ -7,6 +7,7 @@ import org.springframework.core.env.Environment;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClientException;
@@ -36,11 +37,40 @@ public class PaymentClient {
         try {
             return restTemplate.postForObject(URI.create(baseUrl + "/payments"),
                     new HttpEntity<>(request, headers), UserPaymentResponse.class);
+        } catch (org.springframework.web.client.HttpStatusCodeException e) {
+            // A definite refusal (limits, disabled, unknown party...) is explained; anything else is an unknown outcome.
+            throw refusalOrUnknown(e);
         } catch (RestClientException e) {
-            throw new ServiceUnavailableException(
-                    "Payment service did not return a result; the payment may still complete. "
-                            + "Retry with the same correlationId. (" + e.getMessage() + ")");
+            throw unknownOutcome(e);
         }
+    }
+
+    private static final java.util.Set<String> DEFINITE_503 = java.util.Set.of("PAYMENTS_DISABLED", "POLICY_UNAVAILABLE");
+
+    static RuntimeException refusalOrUnknown(org.springframework.web.client.HttpStatusCodeException e) {
+        String code = null;
+        String message = null;
+        try {
+            var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(e.getResponseBodyAsString());
+            code = body.path("errorCode").asText(null);
+            message = body.path("message").asText(null);
+        } catch (Exception notJson) {
+            // fall through: no structured reason
+        }
+        int status = e.getStatusCode().value();
+        boolean definite = (status >= 400 && status < 500 && status != 408) || (status == 503 && code != null && DEFINITE_503.contains(code));
+        if (definite) {
+            return new com.securepay.user.exception.PaymentRefusedException(HttpStatus.valueOf(status),
+                    code == null ? "PAYMENT_REFUSED" : code,
+                    message == null || message.isBlank() ? "The payment was not accepted. Nothing was taken from your account." : message);
+        }
+        return unknownOutcome(e);
+    }
+
+    private static ServiceUnavailableException unknownOutcome(RestClientException e) {
+        return new ServiceUnavailableException(
+                "Payment service did not return a result; the payment may still complete. "
+                        + "Retry with the same correlationId. (" + e.getMessage() + ")");
     }
 
     public String history(Long userId) {
