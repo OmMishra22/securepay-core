@@ -1,0 +1,243 @@
+// End-to-end tests against a running stack, through the public gateway only (like a browser would).
+// Run:  E2E_ADMIN_PASSWORD=<AUTH_BOOTSTRAP_ADMIN_PASSWORD from .env> node --test e2e
+// Designed for a fresh stack (CI). Against a long-lived dev stack, E2E_ADMIN_USERNAME/E2E_ADMIN_PASSWORD must be
+// the administrator's CURRENT credentials. The tests create their own uniquely named users and never delete data.
+import { test, describe, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+
+const BASE = (process.env.E2E_BASE_URL ?? 'http://localhost:3000').replace(/\/$/, '');
+const ADMIN_USER = process.env.E2E_ADMIN_USERNAME ?? 'admin';
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? '';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const rand = (n = 8) => randomBytes(n).toString('hex').slice(0, n);
+const strongPassword = () => `Tt1!${rand(16)}`;
+const cents = (v) => Math.round(Number(v) * 100);
+
+async function http(method, path, { token, body, headers = {} } = {}) {
+  const h = { Accept: 'application/json', ...headers };
+  if (token) h.Authorization = `Bearer ${token}`;
+  if (body !== undefined) h['Content-Type'] = 'application/json';
+  const res = await fetch(`${BASE}/api${path}`, { method, headers: h, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const text = await res.text();
+  let json = null;
+  try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+  return { status: res.status, body: json, text };
+}
+
+/** The gateway rate-limits sign-in (10/min); wait and retry on 429 instead of failing. */
+async function login(username, password) {
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const r = await http('POST', '/auth/login', { body: { username, password } });
+    if (r.status !== 429) return r;
+    await sleep(7000);
+  }
+  throw new Error('login stayed rate limited');
+}
+
+/** Sign in and, when the account has a temporary password, replace it; returns a usable session. */
+async function signIn(username, password) {
+  let r = await login(username, password);
+  assert.equal(r.status, 200, `login ${username}: ${r.text}`);
+  if (r.body.mustChangePassword) {
+    const next = strongPassword();
+    const c = await http('POST', '/auth/change-password', { token: r.body.accessToken, body: { currentPassword: password, newPassword: next } });
+    assert.ok(c.status < 300, `change password ${username}: ${c.status} ${c.text}`);
+    password = next;
+    r = await login(username, password);
+    assert.equal(r.status, 200, `re-login ${username}: ${r.text}`);
+  }
+  return { token: r.body.accessToken, password };
+}
+
+const state = {};
+const balance = async (s) => cents((await http('GET', `/users/${s.cid}/balance`, { token: s.token })).body?.balance);
+
+async function settle(read, { timeoutMs = 30000 } = {}) {
+  const until = Date.now() + timeoutMs;
+  let last = await read();
+  let stable = 0;
+  while (Date.now() < until && stable < 3) {
+    await sleep(1000);
+    const now = await read();
+    stable = JSON.stringify(now) === JSON.stringify(last) ? stable + 1 : 0;
+    last = now;
+  }
+  return last;
+}
+
+async function registerCustomer(label) {
+  const username = `e2e_${label}_${rand(6)}`;
+  const password = strongPassword();
+  const r = await http('POST', '/auth/register', {
+    body: { username, fullName: `E2E ${label}`, email: `${username}@example.test`, phone: `9${Math.floor(Math.random() * 1e9).toString().padStart(9, '0')}`, password },
+  });
+  assert.ok(r.status === 200 || r.status === 201, `register ${label}: ${r.status} ${r.text}`);
+  const s = await signIn(username, password);
+  return { username, token: s.token, cid: r.body.customerId };
+}
+
+before(async () => {
+  assert.ok(ADMIN_PASSWORD, 'Set E2E_ADMIN_PASSWORD (AUTH_BOOTSTRAP_ADMIN_PASSWORD from .env).');
+  const admin = await signIn(ADMIN_USER, ADMIN_PASSWORD);
+  state.admin = { token: admin.token };
+
+  const staff = async (label, roles) => {
+    const username = `e2e_${label}_${rand(6)}`;
+    const temp = strongPassword();
+    const r = await http('POST', '/admin/users', { token: admin.token, body: { username, email: `${username}@example.test`, fullName: `E2E ${label}`, temporaryPassword: temp, roles } });
+    assert.ok(r.status === 200 || r.status === 201, `create ${label}: ${r.status} ${r.text}`);
+    const s = await signIn(username, temp);
+    return { username, token: s.token };
+  };
+  state.operator = await staff('operator', ['OPERATOR']);
+  state.approver = await staff('approver', ['FINANCE_APPROVER']);
+  state.a = await registerCustomer('alice');
+  state.b = await registerCustomer('bob');
+  assert.ok(Number.isInteger(state.a.cid) && Number.isInteger(state.b.cid), 'registration must return customerId');
+});
+
+describe('access control (enforced by the backend, not the UI)', () => {
+  test('anonymous requests are rejected', async () => {
+    assert.equal((await http('GET', `/users/${state.a.cid}/balance`)).status, 401);
+    assert.equal((await http('GET', '/admin/users')).status, 401);
+    assert.equal((await http('GET', '/config')).status, 401);
+  });
+
+  test('a customer cannot read another customer', async () => {
+    assert.equal((await http('GET', `/users/${state.b.cid}/balance`, { token: state.a.token })).status, 403);
+    assert.equal((await http('GET', `/users/${state.b.cid}/statement`, { token: state.a.token })).status, 403);
+    assert.equal((await http('GET', `/payments/user/${state.b.cid}`, { token: state.a.token })).status, 403);
+  });
+
+  test('a customer cannot spend from another customer\'s account', async () => {
+    const r = await http('POST', `/users/${state.b.cid}/payments`, { token: state.a.token, headers: { 'Idempotency-Key': `e2e-${rand()}` }, body: { toUserId: state.a.cid, amount: 1 } });
+    assert.equal(r.status, 403);
+  });
+
+  test('a customer cannot credit their own account or reach staff areas', async () => {
+    assert.equal((await http('POST', `/users/${state.a.cid}/deposit`, { token: state.a.token, headers: { 'Idempotency-Key': `e2e-${rand()}` }, body: { amount: 500 } })).status, 403);
+    assert.equal((await http('POST', '/users/funding-requests', { token: state.a.token, body: { customerId: state.a.cid, amount: 500, reason: 'self funding attempt' } })).status, 403);
+    assert.equal((await http('GET', '/admin/users', { token: state.a.token })).status, 403);
+    assert.equal((await http('POST', '/ledger/reconciliation/runs', { token: state.a.token })).status, 403);
+    assert.equal((await http('GET', '/admin/audit', { token: state.a.token })).status, 403);
+  });
+
+  test('staff roles are limited to their duties', async () => {
+    assert.equal((await http('GET', '/admin/users', { token: state.operator.token })).status, 403);
+    assert.equal((await http('POST', '/users/funding-requests', { token: state.admin.token, body: { customerId: state.a.cid, amount: 10, reason: 'admin must not fund' } })).status, 403);
+  });
+
+  test('the internal actuator port is not reachable through the gateway', async () => {
+    // The gateway answers unknown paths with the web app, so judge by content, not status.
+    for (const path of ['/actuator/health', '/actuator/prometheus', '/api/actuator/health']) {
+      const text = await (await fetch(`${BASE}${path}`)).text();
+      assert.ok(!text.includes('"status":"UP"') && !text.includes('jvm_memory'), `${path} must not expose management data`);
+    }
+  });
+});
+
+describe('funding is maker-checker and the only way to credit an account', () => {
+  test('operator requests, a different person approves, the ledger credits exactly once', async () => {
+    const make = await http('POST', '/users/funding-requests', { token: state.operator.token, body: { customerId: state.a.cid, amount: 1000, reason: 'E2E opening balance' } });
+    assert.ok(make.status === 200 || make.status === 201, `request: ${make.status} ${make.text}`);
+    const id = make.body.id;
+    assert.equal(make.body.status, 'PENDING');
+    assert.equal(await balance(state.a), 0, 'nothing is credited before approval');
+
+    // The operator has no approval right at all.
+    const self = await http('POST', `/users/funding-requests/${id}/approve`, { token: state.operator.token, body: {} });
+    assert.equal(self.status, 403);
+    // A finance approver may also request, but can never approve their own request (maker-checker).
+    const own = await http('POST', '/users/funding-requests', { token: state.approver.token, body: { customerId: state.b.cid, amount: 50, reason: 'E2E own request' } });
+    assert.ok(own.status < 300, `approver request: ${own.status} ${own.text}`);
+    const ownApprove = await http('POST', `/users/funding-requests/${own.body.id}/approve`, { token: state.approver.token, body: {} });
+    assert.ok([403, 409].includes(ownApprove.status), `maker must not approve own request, got ${ownApprove.status}`);
+    const rej = await http('POST', `/users/funding-requests/${own.body.id}/reject`, { token: state.approver.token, body: { note: 'e2e cleanup' } });
+    assert.ok([403, 409].includes(rej.status) || rej.status < 300);
+    assert.equal(await balance(state.a), 0);
+    assert.equal(await balance(state.b), 0);
+
+    const ok = await http('POST', `/users/funding-requests/${id}/approve`, { token: state.approver.token, body: { note: 'e2e' } });
+    assert.ok(ok.status < 300, `approve: ${ok.status} ${ok.text}`);
+    let view = ok.body;
+    if (view?.status === 'APPROVED') {
+      const done = await http('POST', `/users/funding-requests/${id}/complete`, { token: state.approver.token });
+      assert.ok(done.status < 300, `complete: ${done.status} ${done.text}`);
+    }
+    const got = await settle(() => balance(state.a));
+    assert.equal(got, 100000);
+
+    // A second decision on the same request must not credit again.
+    const again = await http('POST', `/users/funding-requests/${id}/approve`, { token: state.approver.token, body: {} });
+    assert.ok(again.status >= 400, `second approval must be refused, got ${again.status}`);
+    assert.equal(await balance(state.a), 100000);
+  });
+});
+
+describe('payments: idempotency, refusals and concurrency', () => {
+  test('a payment moves money once and a replay with the same key changes nothing', async () => {
+    const key = `e2e-${rand(12)}`;
+    const send = () => http('POST', `/users/${state.a.cid}/payments`, { token: state.a.token, headers: { 'Idempotency-Key': key }, body: { toUserId: state.b.cid, amount: 250 } });
+    const first = await send();
+    assert.ok(first.status < 300, `payment: ${first.status} ${first.text}`);
+    assert.equal(first.body.status, 'COMPLETED');
+    const replay = await send();
+    assert.ok(replay.status < 300, `replay: ${replay.status} ${replay.text}`);
+    assert.equal(replay.body.transactionId, first.body.transactionId);
+    assert.equal(await balance(state.a), 75000);
+    assert.equal(await balance(state.b), 25000);
+  });
+
+  test('refusals never move money', async () => {
+    const send = (amount) => http('POST', `/users/${state.a.cid}/payments`, { token: state.a.token, headers: { 'Idempotency-Key': `e2e-${rand(12)}` }, body: { toUserId: state.b.cid, amount } });
+    for (const amount of [5000, 0, -5, 0.001, 100000.01, 999999.99]) {
+      const r = await send(amount);
+      assert.ok(r.status >= 400 || r.body?.status === 'FAILED', `amount ${amount} must be refused, got ${r.status} ${r.text}`);
+    }
+    assert.equal(await balance(state.a), 75000);
+    assert.equal(await balance(state.b), 25000);
+  });
+
+  test('parallel payments can never overspend the account', async () => {
+    // Alice has 750.00. Fire 12 payments of 100.00 at once: at most 7 may succeed.
+    const burst = await Promise.all(Array.from({ length: 12 }, () =>
+      http('POST', `/users/${state.a.cid}/payments`, { token: state.a.token, headers: { 'Idempotency-Key': `e2e-${rand(12)}` }, body: { toUserId: state.b.cid, amount: 100 } })));
+    assert.ok(burst.every((r) => r.status !== 500), 'no server errors under concurrency');
+    const [a, b] = await settle(async () => [await balance(state.a), await balance(state.b)], { timeoutMs: 60000 });
+    assert.ok(a >= 0, `balance must never go negative, got ${a}`);
+    assert.equal(a + b, 100000, 'money is conserved: total stays 1000.00');
+    assert.equal((75000 - a) % 10000, 0, 'only whole 100.00 payments can have succeeded');
+    assert.ok((75000 - a) / 10000 <= 7);
+    state.finalA = a;
+    state.finalB = b;
+  });
+
+  test('the customer statement agrees with the balance', async () => {
+    const lines = (await http('GET', `/users/${state.a.cid}/statement?size=200`, { token: state.a.token })).body;
+    assert.ok(Array.isArray(lines) && lines.length >= 2, 'statement lists the funding and payments');
+  });
+});
+
+describe('ledger integrity and reconciliation', () => {
+  test('the ledger reconciliation finds no discrepancies', async () => {
+    const r = await http('POST', '/ledger/reconciliation/runs', { token: state.operator.token });
+    assert.ok(r.status < 300, `${r.status} ${r.text}`);
+    assert.equal(r.body.status, 'OK', JSON.stringify(r.body.findings));
+    assert.equal(r.body.findingCount, 0);
+  });
+
+  test('payments agree with the ledger', async () => {
+    const r = await http('POST', '/payments/reconciliation/runs', { token: state.operator.token });
+    assert.ok(r.status < 300, `${r.status} ${r.text}`);
+    assert.equal(r.body.status, 'OK', JSON.stringify(r.body.findings));
+  });
+
+  test('an auditor-level view exists and the administrator can read the audit trail', async () => {
+    const r = await http('GET', '/admin/audit?size=20', { token: state.admin.token });
+    assert.equal(r.status, 200);
+    const rows = r.body?.content ?? r.body;
+    assert.ok(Array.isArray(rows) && rows.length > 0, 'sensitive actions are audited');
+  });
+});

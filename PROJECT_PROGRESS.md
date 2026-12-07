@@ -249,3 +249,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Sandbox: YAML/JSON parse; launchers (bash and pwsh, fake docker) generate the Grafana secret and print the URL. Java NOT compiled and nothing run against real Docker. CI will compile and test on the PR.
 - Owner checks: `build-and-run.bat` is healthy; Grafana loads and panels show data after some traffic; `docker exec securepay-auth-service wget -qO- http://127.0.0.1:8081/actuator/prometheus | head` works; `http://localhost:3000/actuator/health` must NOT be reachable.
 - Next: Phase 9 (integration/performance tests, security review, README cleanup), or a custom payment counter first.
+
+## Phase 8.3 merged (PR #24, owner verified) · Phase 9.1 — End-to-end tests (branch `transformation/phase-9-1-e2e`) — NOT YET VERIFIED
+- New `e2e/` (Node 20 built-in test runner, no dependencies) drives the live stack through the gateway: backend access control (anonymous, cross-customer, self-credit, staff limits, management port not exposed), maker-checker funding (credit exactly once, second approval refused), idempotent payment replay, refusals move no money, 12 parallel payments cannot overspend (non-negative balance, conservation of 1000.00), statement, both reconciliations OK, audit trail present.
+- CI gets an `e2e` job that starts the whole stack with a throwaway `.env` and runs the suite. Run locally: `cd e2e; $env:E2E_ADMIN_PASSWORD='<from .env>'; npm test` (best on a fresh stack).
+- Written from reading the code; syntax-checked only. The first CI run is the real test; some assertions may need correcting to match actual responses.
+- Security review items agreed with owner (to do next): refresh token into HttpOnly cookie, optional HTTPS/HSTS at the gateway, check logs never contain bodies/tokens, remaining known issues list.

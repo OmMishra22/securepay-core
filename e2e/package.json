@@ -1,0 +1,8 @@
+{
+  "name": "securepay-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Black-box end-to-end tests that run against a live SecurePay stack through the gateway.",
+  "scripts": { "test": "node --test --test-timeout=300000 ." },
+  "engines": { "node": ">=20" }
+}
