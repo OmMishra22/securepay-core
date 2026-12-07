@@ -184,44 +184,44 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - 7.1 run-through findings (owner, Docker Desktop): images needed fixes for flaky downloads and test compilation (done); services stayed `Created` after a start error (suspected host-port conflict, e.g. 8080/3307 already used on the owner's PC). Fix: backend services and MySQL no longer publish host ports; only the gateway (3000) is exposed, which matches the security design. Kafka consumer group is now `notification-service` (the listener id had silently become the group id).
 
 
-## Phase 7.2 — Customer portal (branch `transformation/phase-7-2-customer-portal`) — NOT YET VERIFIED by owner
+## Phase 7.2 — Customer portal (branch `transformation/phase-7-2-customer-portal`) — owner verified
 - Frontend: Send money (payee check → review → send; one Idempotency-Key per logical payment, reused on "Check again"; timeout/5xx = "confirming, do not send again"), Add funds (sandbox deposit, labelled simulated), Activity (history, status badges, polls while non-terminal), Overview shows customer ID + quick actions.
 - Backend: recipient balance no longer returned to the sender (payment-service + user-service); `GET /payments/user/{id}` structured history (own-only, newest first, max 100); `GET /users/{id}/payee` returns masked name only.
 - Sandbox results: frontend `npm test` 35/35, `tsc -b` clean, `vite build` OK. Java NOT compiled in sandbox (no Maven Central): owner must run `mvn clean test` in payment-service and user-service.
 - Known: payee lookup lets any customer confirm whether an ID exists (masked name only); rate-limited at the gateway.
 
-## Phase 7.2b — UI redesign + funding guard (branch `transformation/phase-7-2b-ui-and-funding-guard`) — NOT YET VERIFIED by owner
+## Phase 7.2b — UI redesign + funding guard (branch `transformation/phase-7-2b-ui-and-funding-guard`) — owner verified
 - Owner verified 7.2 (Activity works, tests green). Owner raised: self-funding is wrong → fixed per ADR-022 (V6 migration, endpoint permission, test). Add-funds page removed.
 - Full visual redesign per ADR-023. Sandbox: `npm test` 40/40, `tsc -b` clean, `vite build` OK, screenshots checked at desktop and mobile widths with mocked APIs (not against the live stack). Java not compiled in sandbox.
 - Consequence: no way to credit accounts until the funding workflow (maker-checker) exists. Next: 7.3 admin portal (create staff users, roles, audit) + funding requests/approval.
 
-## Phase 7.3 — Admin portal (branch `transformation/phase-7-3-admin-portal`) — NOT YET VERIFIED by owner
+## Phase 7.3 — Admin portal (branch `transformation/phase-7-3-admin-portal`) — owner verified
 - Phase 7.2/7.2b verified and merged (PR #16).
 - Frontend only (auth-service admin API already existed): Users (list, create staff user with generated temporary password, roles via role picker, deactivate/reactivate, unlock, reset password, self-protection in UI mirrored by server rules) and Audit log (filters actor/action/outcome, paging). Pages show "Not available" and make no admin call without the permission; the server still enforces every permission.
 - CUSTOMER is not offered as a staff role (customers self-register).
 - Sandbox: `npm test` 46/46, `tsc -b` clean, `vite build` OK, screenshot checked with mocked API. Not run against the live stack.
 - Next: 7.4 funding requests (maker-checker) + approvals/operations pages (payments lookup, reversal approvals, retry) — backend for funding needs user-service work.
 
-## Phase 7.3 merged (PR #17, owner verified) · Phase 7.4a — Operations pages (branch `transformation/phase-7-4-operations`) — NOT YET VERIFIED by owner
+## Phase 7.3 merged (PR #17, owner verified) · Phase 7.4a — Operations pages (branch `transformation/phase-7-4-operations`) — owner verified
 - Owner findings from 7.3: audit filter text invisible (OS dark mode drew white text on the light input; fixed with explicit input colour and `color-scheme: light`); Auditor/Finance Approver had no pages (operations pages were not built yet).
 - New: Payments (lookup by reference, history timeline, request reversal, retry after manual review), Approvals (maker-checker queue; maker cannot decide own request, reject needs a note; server enforces), Reconciliation (ledger integrity + payments-vs-ledger runs, findings). Nav shows items by permission (any-of supported).
 - Sandbox: `npm test` 53/53, `tsc -b` clean, `vite build` OK. Frontend only; no Java changed. Not run on the live stack.
 - Next 7.4b: funding by approval (user-service backend + UI) — the only way to credit accounts.
 
-## Phase 7.4a merged (PR #18, owner verified) · Phase 7.4b — Funding by approval (branch `transformation/phase-7-4b-funding`) — NOT YET VERIFIED by owner
+## Phase 7.4a merged (PR #18, owner verified) · Phase 7.4b — Funding by approval (branch `transformation/phase-7-4b-funding`) — owner verified
 - Backend (user-service): `FundingRequest` entity/repository (conditional-UPDATE decision), `FundingService`, `FundingController`, 403 handler; auth-service migration V7 grants FUNDING_REQUEST (operator, finance approver) and FUNDING_APPROVE (finance approver); config `securepay.funding.max-amount` / `expiry-hours`.
 - Frontend: Operations → Funding (request form, status filters, approve/reject, "Confirm credit" retry).
 - Tests written, NOT run (no Maven Central in sandbox): `FundingServiceTest` (8), `FundingSecurityTest` (4). Frontend: `npm test` 58/58, `tsc -b` clean, `vite build` OK.
 - Staff must sign in again to get the new permissions. This is now the only way to credit an account.
 - Next: Phase 7.5 configuration/maker-checker UI for config-service, then Phase 8 (one-click scripts, monitoring, CI, least-privilege DB users).
 
-## Phase 7.4b merged (PR #19, owner verified) · Phase 7.4c — Ledger statement (branch `transformation/phase-7-4c-statement`) — NOT YET VERIFIED by owner
+## Phase 7.4b merged (PR #19, owner verified) · Phase 7.4c — Ledger statement (branch `transformation/phase-7-4c-statement`) — owner verified
 - Owner finding: staff funding did not appear in the customer's Activity (Activity only listed payment sagas). Fix: ledger-backed statement. New ledger endpoint `GET /ledger/accounts/{id}/statement`, user-service `GET /users/{id}/statement` (own-only or LEDGER_READ_ANY), Activity now has Statement (default, all ledger entries) and Payment status tabs; Overview "Recent activity" reads the statement.
 - Owner finding: IntelliJ could not connect to MySQL on 3307: host port was deliberately unpublished (only 3000 is). Added `docker-compose.dev-db.yml` (loopback-only 127.0.0.1:3307, dev inspection).
 - Tests written, NOT run (no Maven in sandbox): ledger `StatementControllerTest` (2), user-service `BalanceServiceTest` + `UserSecurityTest` additions. Frontend 60/60, `tsc -b` clean, `vite build` OK.
 - Known issue (Phase 8): MySQL root password is the literal `securepay` in docker-compose.yml and services connect as root; move to `.env` and least-privilege per-service DB users.
 
-## Phase 7.4c merged (PR #20, owner verified) · Phase 7.5 — Configuration screen (branch `transformation/phase-7-5-config-ui`) — NOT YET VERIFIED by owner
+## Phase 7.4c merged (PR #20, owner verified) · Phase 7.5 — Configuration screen (branch `transformation/phase-7-5-config-ui`) — owner verified
 - Frontend only over the existing config-service API: Administration → Configuration (parameters by module, propose change, per-parameter history, change-request queue with approve/reject; maker cannot decide own change; reject needs a note). Roles: admin proposes, finance approver decides, others read.
 - Sandbox: `npm test` 64/64, `tsc -b` clean, `vite build` OK. No Java changed.
 - Owner IntelliJ "Connection refused" on localhost:3307: most likely `localhost` resolving to IPv6 `::1` while Docker publishes on `127.0.0.1` only. Use host `127.0.0.1`; confirm with `docker compose port mysql 3306`.
@@ -231,3 +231,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - 7.5 owner feedback: customers must be told why a payment did not go through. Done: payment-service refusals now have stable codes; FAILED replies carry `failureCode` and a customer-safe message (previously raw ledger text with internal account IDs); user-service `PaymentClient` previously turned every 4xx from payment-service into a 503 "may still complete" (hiding definite refusals), now passes definite refusals through (`PaymentRefusedException`) and keeps timeouts/5xx as unknown outcomes. Frontend: accessible dialog on the Send page explaining insufficient balance, above/below limit, payments paused, unknown recipient, etc.
 - Tests written, NOT run (no Maven in sandbox): `PaymentClientTest` (4), `TransactionSagaServiceTest` updates (codes, friendly FAILED message). Frontend 67/67, `tsc -b` clean, `vite build` OK.
 - Dev DB port: root cause was MySQL being attached only to an `internal: true` network (Docker never publishes ports there); override now adds a `devdb` bridge for MySQL only. Needs owner verification.
+
+## Phase 7.5 merged (PR #21, owner verified) · Phase 8.1 — One-click startup and secrets (branch `transformation/phase-8-1-startup-and-secrets`) — owner verified
+- Added `build-and-run`, `stop-all`, `rebuild`, `reset-environment` (.bat and .sh) wrapping `scripts/securepay.ps1` / `scripts/securepay.sh`. They check Docker, generate missing secrets into `.env`, run `docker compose up -d --build --wait`, check the gateway, and print the URL and admin user. Stop keeps data; reset needs typing RESET (or `-Force`).
+- Least-privilege DB users via `db-init` (ADR-025); root password literal removed from compose; per-service healthchecks; frontend waits for healthy backends. `.gitattributes` fixes line endings (LF `.sh`/SQL, CRLF `.bat`/`.ps1`).
+- Sandbox verification: compose YAML parses; both launchers exercised against a fake `docker` (fresh `.env` generation and lengths, idempotent rerun, BOM/CRLF `.env` normalised, legacy volume keeps `securepay` root, reset rotates it, stop keeps volumes, gateway check). NOT run against real Docker/MySQL: db-init, healthchecks and the real startup are unverified.
+- Owner step: existing `.env` is kept; missing DB passwords are generated. With an existing database volume the first run creates the new DB users using the legacy root password. Verify the app works after `build-and-run.bat`.
+- Next: monitoring (actuator/metrics), CI (GitHub Actions), forwarded-header trust for audit IPs.

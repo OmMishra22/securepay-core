@@ -1,0 +1,5 @@
+# Scripts that run on Linux/macOS or inside containers must keep LF line endings even when checked out on Windows.
+*.sh text eol=lf
+mysql/*.sql text eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
