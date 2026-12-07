@@ -70,6 +70,7 @@ function Initialize-EnvFile {
     }
     foreach ($k in 'USER', 'AUTH', 'CONFIG', 'PAYMENT', 'LEDGER', 'NOTIFICATION') { Need "${k}_DB_PASSWORD" { New-Secret 32 } }
     Need 'AUTH_BOOTSTRAP_ADMIN_USERNAME' { 'admin' }
+    Need 'GRAFANA_ADMIN_PASSWORD' { New-Secret 24 }
     Need 'AUTH_BOOTSTRAP_ADMIN_PASSWORD' { 'Aa1' + (New-Secret 20) }
     Need 'AUTH_BOOTSTRAP_ADMIN_EMAIL' { 'admin@securepay.local' }
 
@@ -121,6 +122,7 @@ function Start-Stack([bool]$noCache) {
     Write-Host ''
     Write-Host 'SecurePay Core is running.' -ForegroundColor Green
     Write-Host '  Web app : http://localhost:3000'
+    Write-Host '  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)'
     Write-Host "  Admin   : $($cfg['AUTH_BOOTSTRAP_ADMIN_USERNAME'])  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)"
     Write-Host '  Stop    : stop-all.bat  (keeps your data)    Reset: reset-environment.bat  (deletes ALL data)'
 }

@@ -83,3 +83,9 @@ Customer credits are proposed by a maker (`FUNDING_REQUEST`, operators and finan
 - Compatibility: if a `mysql-data` volume already exists and `MYSQL_ROOT_PASSWORD` is absent, the launcher keeps the legacy root password so the existing database stays reachable; `reset-environment` replaces it.
 - Compose `--wait` plus per-service healthchecks make the launcher return only when the stack is up. Current healthchecks are "server answers" probes; real readiness comes with actuator in the monitoring unit.
 - Trade-off: the bootstrap script runs with root credentials and so is a trusted operation; per-service users cannot create other databases.
+
+## ADR-026: Observability on a private management port
+- Every service runs actuator on port 8081 (`management.server.port`), separate from the API port. The gateway routes only `/api/...` to 8080, and 8081 is not published, so health and metrics are reachable only on the internal Docker network. A dedicated highest-precedence security chain (`ManagementSecurityConfig`, matched by local port) lets Docker and Prometheus probe without a token; API-port security is unchanged.
+- Container healthchecks now call `/actuator/health` (includes the database), so "healthy" means ready, not merely "process answers".
+- Metrics: Micrometer Prometheus registry; JVM, HTTP (rate, errors, latency percentiles), Hikari pool. Prometheus (7-day retention) is internal-only; Grafana is published on `127.0.0.1:3001` only, with a generated admin password and a provisioned "SecurePay overview" dashboard. No custom business counters yet.
+- Audit IPs: auth-service trusts `X-Forwarded-For` (`forward-headers-strategy: native`). Safe because the gateway overwrites the header with the connection address and services are not reachable from outside. On Docker Desktop (Windows/macOS) the gateway still sees Docker's NAT address, so local audit IPs may still show a Docker address; on a Linux host they are the real client addresses.
