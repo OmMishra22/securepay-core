@@ -238,3 +238,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Sandbox verification: compose YAML parses; both launchers exercised against a fake `docker` (fresh `.env` generation and lengths, idempotent rerun, BOM/CRLF `.env` normalised, legacy volume keeps `securepay` root, reset rotates it, stop keeps volumes, gateway check). NOT run against real Docker/MySQL: db-init, healthchecks and the real startup are unverified.
 - Owner step: existing `.env` is kept; missing DB passwords are generated. With an existing database volume the first run creates the new DB users using the legacy root password. Verify the app works after `build-and-run.bat`.
 - Next: monitoring (actuator/metrics), CI (GitHub Actions), forwarded-header trust for audit IPs.
+
+## Phase 8.1 merged (PR #22, owner verified) · Phase 8.2 — CI (branch `transformation/phase-8-2-ci`) — NOT YET VERIFIED
+- Added `.github/workflows/ci.yml`: `mvn verify` per backend service (matrix of 6, Testcontainers works on GitHub runners), frontend `npm ci` + test + build, then compose config validation (throwaway secrets) and a Docker build of all 7 images.
+- Sandbox: workflow YAML parses; it has never run on GitHub. First run happens when the PR is opened; any failure there is real information (the owner runs `mvn clean test` locally, but CI is a clean environment).
+- Next 8.3: actuator health/metrics on all services, Prometheus + Grafana, forwarded-header trust for audit IPs.
