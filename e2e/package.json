@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "description": "Black-box end-to-end tests that run against a live SecurePay stack through the gateway.",
-  "scripts": { "test": "node --test --test-timeout=300000 ." },
+  "scripts": { "test": "node --test --test-timeout=300000 securepay.e2e.test.mjs" },
   "engines": { "node": ">=20" }
 }
