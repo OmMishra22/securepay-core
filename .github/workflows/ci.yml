@@ -69,3 +69,27 @@ jobs:
           for d in auth-service config-service ledger-service notification-service payment-service user-service frontend; do
             docker build -t securepay-ci/$d ./$d
           done
+
+  e2e:
+    name: end-to-end (full stack in Docker)
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Start the stack (generates a throwaway .env, builds, waits for health)
+        run: bash scripts/securepay.sh up
+      - name: Run end-to-end tests through the gateway
+        run: |
+          export E2E_ADMIN_PASSWORD="$(grep '^AUTH_BOOTSTRAP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+          export E2E_ADMIN_USERNAME="$(grep '^AUTH_BOOTSTRAP_ADMIN_USERNAME=' .env | cut -d= -f2-)"
+          cd e2e && npm test
+      - name: Container logs (on failure)
+        if: failure()
+        run: docker compose logs --no-color --tail=200
+      - name: Tear down
+        if: always()
+        run: docker compose down -v --remove-orphans
