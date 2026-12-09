@@ -1,0 +1,8 @@
+{
+  "name": "securepay-loadtest",
+  "private": true,
+  "type": "module",
+  "description": "Reusable load and financial-invariant test for a live SecurePay stack.",
+  "scripts": { "start": "node loadtest.mjs" },
+  "engines": { "node": ">=20" }
+}

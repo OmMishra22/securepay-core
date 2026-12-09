@@ -89,6 +89,11 @@ jobs:
           export E2E_ADMIN_PASSWORD="$(grep '^AUTH_BOOTSTRAP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           export E2E_ADMIN_USERNAME="$(grep '^AUTH_BOOTSTRAP_ADMIN_USERNAME=' .env | cut -d= -f2-)"
           cd e2e && npm test
+      - name: Load test smoke (small, checks the invariants hold under traffic)
+        run: |
+          export E2E_ADMIN_PASSWORD="$(grep '^AUTH_BOOTSTRAP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
+          export E2E_ADMIN_USERNAME="$(grep '^AUTH_BOOTSTRAP_ADMIN_USERNAME=' .env | cut -d= -f2-)"
+          cd loadtest && LOAD_CUSTOMERS=4 LOAD_DURATION=10 LOAD_RATE=5 LOAD_HOT_ROUNDS=2 node loadtest.mjs
       - name: Container logs (on failure)
         if: failure()
         run: docker compose logs --no-color --tail=200

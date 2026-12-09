@@ -57,3 +57,6 @@ HELP.md
 nbproject/
 frontend/node_modules/
 frontend/dist/
+
+# Load test output
+loadtest/results/
