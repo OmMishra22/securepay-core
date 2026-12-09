@@ -56,11 +56,11 @@ async function login(username, password) {
   throw new Error('sign-in stayed rate limited');
 }
 
-async function signIn(username, password) {
+async function signIn(username, password, nextPassword) {
   let r = await login(username, password);
   if (r.status !== 200) throw new Error(`login ${username}: ${r.status} ${r.text}`);
   if (r.body.mustChangePassword) {
-    const next = `Tt1!${rand(16)}`;
+    const next = nextPassword ?? `Tt1!${rand(16)}`;
     const c = await http('POST', '/auth/change-password', { token: r.body.accessToken, body: { currentPassword: password, newPassword: next } });
     if (c.status >= 300) throw new Error(`change password ${username}: ${c.status} ${c.text}`);
     r = await login(username, next);
@@ -116,7 +116,11 @@ async function main() {
   console.log(`Target ${BASE}: ${N} customers x ${FUND}, spread ${RATE}/s for ${DURATION}s, hot ${HOT_PARALLEL} parallel x ${HOT_ROUNDS} rounds`);
 
   console.log('Setting up users (sign-in is rate limited, this takes a minute)...');
-  const adminToken = await signIn(ADMIN_USER, ADMIN_PASSWORD);
+  // The bootstrap password is temporary: the first test tool to run replaces it with a known follow-up
+  // (the original plus a suffix), which is also what the end-to-end suite uses.
+  const FOLLOW_UP = `${ADMIN_PASSWORD}Zz9!`;
+  let adminToken;
+  try { adminToken = await signIn(ADMIN_USER, ADMIN_PASSWORD, FOLLOW_UP); } catch { adminToken = await signIn(ADMIN_USER, FOLLOW_UP); }
   const staff = async (label, roles) => {
     const username = `load_${label}_${rand(6)}`; const temp = `Tt1!${rand(16)}`;
     const r = await http('POST', '/admin/users', { token: adminToken, body: { username, email: `${username}@example.test`, fullName: `Load ${label}`, temporaryPassword: temp, roles } });

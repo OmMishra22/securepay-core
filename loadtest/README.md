@@ -30,6 +30,8 @@ Outcomes are counted separately: completed, refused (with reason, e.g. `INSUFFIC
 | `LOAD_MAX_P95_MS`, `LOAD_MIN_OK_RATE` | unset | optional pass/fail thresholds |
 | `E2E_BASE_URL`, `E2E_ADMIN_USERNAME`, `E2E_ADMIN_PASSWORD` | localhost:3000, admin, required | target and administrator |
 
+Administrator password: on a fresh stack the bootstrap password is temporary. The first of the e2e suite or this tool to run changes it to the original plus `Zz9!`; both tools try the original first and then that value. On a stack whose administrator already chose a password, give that password.
+
 Limits to know about
 - The gateway allows about 20 requests per second (burst 40) per client address, so a single machine cannot push the services harder than that through it. Rates above it show up as "throttled", which is the limiter working. To measure raw service capacity, raise the `api` limit in `frontend/nginx.conf` temporarily.
 - Access tokens last 10 minutes; keep runs under about 8 minutes.
