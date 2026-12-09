@@ -14,9 +14,6 @@ public final class Requests {
     public record Login(@NotBlank String username, @NotBlank String password) {
     }
 
-    public record Refresh(@NotBlank String refreshToken) {
-    }
-
     public record Register(@NotBlank @Size(min = 3, max = 60) @Pattern(regexp = "[A-Za-z0-9._-]+") String username,
                            @NotBlank @Email @Size(max = 160) String email,
                            @NotBlank @Size(max = 72) String password,

@@ -9,7 +9,7 @@ import { Users } from '../pages/Users';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const signIn = (permissions: string[]) =>
-  setSession({ accessToken: 'a', refreshToken: 'r', claims: { sub: '1', username: 'root', roles: ['ADMIN'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
+  setSession({ accessToken: 'a', claims: { sub: '1', username: 'root', roles: ['ADMIN'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
 const mount = (ui: React.ReactNode) => render(<MemoryRouter><AuthProvider>{ui}</AuthProvider></MemoryRouter>);
 
 const users = { content: [

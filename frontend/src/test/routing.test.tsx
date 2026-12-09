@@ -6,7 +6,7 @@ import { AuthProvider } from '../auth/AuthContext';
 import { setSession, type Claims } from '../auth/session';
 
 const base: Claims = { sub: '1', username: 'asha', roles: ['CUSTOMER'], permissions: ['ACCOUNT_READ_OWN'], customerId: 5, mustChangePassword: false, exp: 0 };
-const signIn = (c: Partial<Claims>) => setSession({ accessToken: 'a', refreshToken: 'r', claims: { ...base, ...c } });
+const signIn = (c: Partial<Claims>) => setSession({ accessToken: 'a', claims: { ...base, ...c } });
 const at = (path: string) =>
   render(
     <MemoryRouter initialEntries={[path]}>

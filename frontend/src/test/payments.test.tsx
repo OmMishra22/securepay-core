@@ -36,7 +36,7 @@ describe('status mapping', () => {
 describe('Send money', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
   beforeEach(() => {
-    setSession({ accessToken: 'a', refreshToken: 'r', claims: { sub: '1', username: 'asha', roles: ['CUSTOMER'], permissions: ['PAYMENT_CREATE_OWN'], customerId: 5, mustChangePassword: false, exp: 0 } });
+    setSession({ accessToken: 'a', claims: { sub: '1', username: 'asha', roles: ['CUSTOMER'], permissions: ['PAYMENT_CREATE_OWN'], customerId: 5, mustChangePassword: false, exp: 0 } });
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
   });

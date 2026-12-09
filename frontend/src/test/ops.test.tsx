@@ -10,7 +10,7 @@ import { Reconciliation } from '../pages/Reconciliation';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const signIn = (username: string, permissions: string[]) =>
-  setSession({ accessToken: 'a', refreshToken: 'r', claims: { sub: '1', username, roles: ['STAFF'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
+  setSession({ accessToken: 'a', claims: { sub: '1', username, roles: ['STAFF'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
 const mount = (ui: React.ReactNode) => render(<MemoryRouter><AuthProvider>{ui}</AuthProvider></MemoryRouter>);
 
 const payment = { id: 7, fromUserId: 1, toUserId: 2, amount: 50, state: 'COMPLETED', correlationId: 'k', failureReason: null, compensationReason: null, attemptCount: 1, nextAttemptAt: null, lastError: null, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };

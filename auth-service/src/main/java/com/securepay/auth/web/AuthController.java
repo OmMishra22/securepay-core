@@ -5,7 +5,9 @@ import com.securepay.auth.service.AuthService;
 import com.securepay.auth.web.dto.Requests;
 import com.securepay.auth.web.dto.TokenResponse;
 import com.securepay.auth.web.dto.UserView;
+import com.securepay.auth.service.ApiException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,26 +22,46 @@ import java.util.Map;
 public class AuthController {
     private final AuthService auth;
     private final JwtKeys keys;
+    private final RefreshCookie refreshCookie;
 
-    public AuthController(AuthService auth, JwtKeys keys) {
+    public AuthController(AuthService auth, JwtKeys keys, RefreshCookie refreshCookie) {
         this.auth = auth;
         this.keys = keys;
+        this.refreshCookie = refreshCookie;
     }
 
     @PostMapping("/auth/login")
-    public TokenResponse login(@Valid @RequestBody Requests.Login r, HttpServletRequest http) {
-        return auth.login(r.username(), r.password(), http.getRemoteAddr());
+    public TokenResponse login(@Valid @RequestBody Requests.Login r, HttpServletRequest http, HttpServletResponse response) {
+        TokenResponse t = auth.login(r.username(), r.password(), http.getRemoteAddr());
+        refreshCookie.write(response, t.refreshToken());
+        return t.withoutRefreshToken();
     }
 
     @PostMapping("/auth/refresh")
-    public TokenResponse refresh(@Valid @RequestBody Requests.Refresh r, HttpServletRequest http) {
-        return auth.refresh(r.refreshToken(), http.getRemoteAddr());
+    public TokenResponse refresh(HttpServletRequest http, HttpServletResponse response) {
+        requireCsrfHeader(http);
+        try {
+            TokenResponse t = auth.refresh(refreshCookie.read(http), http.getRemoteAddr());
+            refreshCookie.write(response, t.refreshToken());
+            return t.withoutRefreshToken();
+        } catch (ApiException e) {
+            refreshCookie.clear(response); // a rejected token must not linger in the browser
+            throw e;
+        }
     }
 
     @PostMapping("/auth/logout")
-    public ResponseEntity<Void> logout(@RequestBody Requests.Refresh r, HttpServletRequest http) {
-        auth.logout(r.refreshToken(), http.getRemoteAddr());
+    public ResponseEntity<Void> logout(HttpServletRequest http, HttpServletResponse response) {
+        requireCsrfHeader(http);
+        auth.logout(refreshCookie.read(http), http.getRemoteAddr());
+        refreshCookie.clear(response);
         return ResponseEntity.noContent().build();
+    }
+
+    private void requireCsrfHeader(HttpServletRequest http) {
+        if (!refreshCookie.hasCsrfHeader(http)) {
+            throw ApiException.forbidden("CSRF_HEADER_REQUIRED", "Missing required request header");
+        }
     }
 
     @PostMapping("/auth/register")

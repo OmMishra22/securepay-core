@@ -7,7 +7,7 @@ import { Configuration } from '../pages/Configuration';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const signIn = (username: string, permissions: string[]) =>
-  setSession({ accessToken: 'a', refreshToken: 'r', claims: { sub: '1', username, roles: ['STAFF'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
+  setSession({ accessToken: 'a', claims: { sub: '1', username, roles: ['STAFF'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
 const mount = () => render(<MemoryRouter><AuthProvider><Configuration /></AuthProvider></MemoryRouter>);
 const prop = { module: 'payment', key: 'payment.max-amount', value: '100000.00', type: 'DECIMAL', description: 'Largest payment', version: 1, updatedBy: 'system', updatedAt: '2026-01-01T00:00:00Z' };
 const change = { id: 8, module: 'payment', key: 'payment.max-amount', newValue: '50000', reason: 'risk', status: 'PENDING', maker: 'maya', checker: null, decisionNote: null, createdAt: '2026-01-01T00:00:00Z', expiresAt: null };

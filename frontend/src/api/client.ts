@@ -1,4 +1,4 @@
-import { getSession, sessionFrom, setSession, storedRefreshToken, type TokenResponse } from '../auth/session';
+import { getSession, sessionFrom, setSession, hasSessionHint, type TokenResponse } from '../auth/session';
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -19,6 +19,9 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, message);
 }
 
+/** Sent with cookie-authenticated calls; a cross-site request cannot add a custom header. */
+export const CSRF_HEADER = { 'X-Requested-With': 'securepay-web' };
+
 let refreshing: Promise<boolean> | null = null;
 
 /**
@@ -28,13 +31,11 @@ let refreshing: Promise<boolean> | null = null;
 export function refreshSession(): Promise<boolean> {
   if (!refreshing) {
     refreshing = (async () => {
-      const token = getSession()?.refreshToken ?? storedRefreshToken();
-      if (!token) return false;
+      if (!getSession() && !hasSessionHint()) return false;
       try {
         const res = await fetch('/api/auth/refresh', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: token }),
+          headers: CSRF_HEADER, // the refresh token itself travels in an HttpOnly cookie
         });
         if (!res.ok) {
           // Only a definite rejection ends the session; a network blip must not log people out.

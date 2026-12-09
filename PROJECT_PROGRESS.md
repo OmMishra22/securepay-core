@@ -255,3 +255,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - CI gets an `e2e` job that starts the whole stack with a throwaway `.env` and runs the suite. Run locally: `cd e2e; $env:E2E_ADMIN_PASSWORD='<from .env>'; npm test` (best on a fresh stack).
 - Written from reading the code; syntax-checked only. The first CI run is the real test; some assertions may need correcting to match actual responses.
 - Security review items agreed with owner (to do next): refresh token into HttpOnly cookie, optional HTTPS/HSTS at the gateway, check logs never contain bodies/tokens, remaining known issues list.
+
+## Phase 9.2/9.1 merged (PR #25 e2e green on owner machine and CI, PR #26 README) · Phase 9.3 — Refresh token cookie (branch `transformation/phase-9-3-refresh-cookie`) — NOT YET VERIFIED
+- auth-service: `RefreshCookie`, login/refresh/logout use the HttpOnly SameSite=Strict cookie, body no longer has `refreshToken`, CSRF header required on refresh/logout, `auth.cookie.secure`. `AuthFlowIntegrationTest` rewritten for cookies (+2 tests). Frontend: session no longer stores the token; `npm test` 68/68, `tsc -b` and `vite build` clean. e2e: new "session tokens" test through the gateway.
+- Java NOT compiled in the sandbox; CI and `mvn clean test` in auth-service are the check. Existing signed-in browsers must sign in again once.
+- Open: burst of 12 parallel payments showed 8 dropped connections in the owner's run (money stayed correct); waiting for logs to diagnose.

@@ -99,10 +99,26 @@ class AuthFlowIntegrationTest {
         return body(r);
     }
 
-    private JsonNode login(String name, String pw) throws Exception {
+    private MvcResult loginResult(String name, String pw) throws Exception {
         MvcResult r = call(post("/auth/login"), Map.of("username", name, "password", pw), null);
         assertThat(r.getResponse().getStatus()).isEqualTo(200);
-        return body(r);
+        return r;
+    }
+
+    private JsonNode login(String name, String pw) throws Exception {
+        return body(loginResult(name, pw));
+    }
+
+    private static jakarta.servlet.http.Cookie refreshCookie(MvcResult r) {
+        jakarta.servlet.http.Cookie c = r.getResponse().getCookie("sp_refresh");
+        assertThat(c).as("refresh cookie").isNotNull();
+        return c;
+    }
+
+    private MvcResult refresh(jakarta.servlet.http.Cookie cookie) throws Exception {
+        MockHttpServletRequestBuilder b = post("/auth/refresh").header("X-Requested-With", "securepay-web");
+        if (cookie != null) b.cookie(cookie);
+        return mvc.perform(b).andReturn();
     }
 
     @Test
@@ -136,28 +152,53 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void refreshTokenLivesOnlyInAnHttpOnlyCookie() throws Exception {
+        String name = "cok" + UUID.randomUUID().toString().substring(0, 8);
+        register(name);
+        MvcResult l = loginResult(name, STRONG);
+        assertThat(body(l).has("refreshToken")).as("never in the JSON body").isFalse();
+        String header = l.getResponse().getHeader("Set-Cookie");
+        assertThat(header).contains("sp_refresh=").contains("HttpOnly").contains("SameSite=Strict").contains("Path=/api/auth");
+        assertThat(header).as("a session cookie has no Max-Age").doesNotContain("Max-Age");
+    }
+
+    @Test
     void refreshRotatesAndReuseOfAnOldTokenRevokesTheWholeSession() throws Exception {
         String name = "rot" + UUID.randomUUID().toString().substring(0, 8);
         register(name);
-        String r1 = login(name, STRONG).get("refreshToken").asText();
+        jakarta.servlet.http.Cookie c1 = refreshCookie(loginResult(name, STRONG));
 
-        MvcResult second = call(post("/auth/refresh"), Map.of("refreshToken", r1), null);
+        MvcResult second = refresh(c1);
         assertThat(second.getResponse().getStatus()).isEqualTo(200);
-        String r2 = body(second).get("refreshToken").asText();
-        assertThat(r2).isNotEqualTo(r1);
+        assertThat(body(second).has("refreshToken")).isFalse();
+        jakarta.servlet.http.Cookie c2 = refreshCookie(second);
+        assertThat(c2.getValue()).isNotEqualTo(c1.getValue());
 
-        assertThat(call(post("/auth/refresh"), Map.of("refreshToken", r1), null).getResponse().getStatus()).isEqualTo(401);
-        assertThat(call(post("/auth/refresh"), Map.of("refreshToken", r2), null).getResponse().getStatus())
+        assertThat(refresh(c1).getResponse().getStatus()).isEqualTo(401);
+        assertThat(refresh(c2).getResponse().getStatus())
                 .as("the rotated token is revoked together with its family").isEqualTo(401);
     }
 
     @Test
-    void logoutRevokesTheRefreshToken() throws Exception {
+    void refreshNeedsTheCookieAndTheCsrfHeader() throws Exception {
+        String name = "csr" + UUID.randomUUID().toString().substring(0, 8);
+        register(name);
+        jakarta.servlet.http.Cookie c = refreshCookie(loginResult(name, STRONG));
+        assertThat(refresh(null).getResponse().getStatus()).as("no cookie").isEqualTo(401);
+        assertThat(mvc.perform(post("/auth/refresh").cookie(c)).andReturn().getResponse().getStatus())
+                .as("no custom header").isEqualTo(403);
+        assertThat(refresh(c).getResponse().getStatus()).as("the token was not consumed by the refused call").isEqualTo(200);
+    }
+
+    @Test
+    void logoutRevokesTheRefreshTokenAndClearsTheCookie() throws Exception {
         String name = "out" + UUID.randomUUID().toString().substring(0, 8);
         register(name);
-        String r = login(name, STRONG).get("refreshToken").asText();
-        assertThat(call(post("/auth/logout"), Map.of("refreshToken", r), null).getResponse().getStatus()).isEqualTo(204);
-        assertThat(call(post("/auth/refresh"), Map.of("refreshToken", r), null).getResponse().getStatus()).isEqualTo(401);
+        jakarta.servlet.http.Cookie c = refreshCookie(loginResult(name, STRONG));
+        MvcResult out = mvc.perform(post("/auth/logout").cookie(c).header("X-Requested-With", "securepay-web")).andReturn();
+        assertThat(out.getResponse().getStatus()).isEqualTo(204);
+        assertThat(out.getResponse().getHeader("Set-Cookie")).contains("sp_refresh=").contains("Max-Age=0");
+        assertThat(refresh(c).getResponse().getStatus()).isEqualTo(401);
     }
 
     @Test
@@ -205,7 +246,9 @@ class AuthFlowIntegrationTest {
         assertThat(call(get("/admin/users"), null, t.get("accessToken").asText()).getResponse().getStatus()).isEqualTo(403);
         assertThat(call(post("/auth/change-password"), Map.of("currentPassword", STRONG, "newPassword", "Operator-New-Passw0rd-2"),
                 t.get("accessToken").asText()).getResponse().getStatus()).isEqualTo(204);
-        JsonNode full = login(name, "Operator-New-Passw0rd-2");
+        MvcResult fullLogin = loginResult(name, "Operator-New-Passw0rd-2");
+        JsonNode full = body(fullLogin);
+        jakarta.servlet.http.Cookie fullCookie = refreshCookie(fullLogin);
         assertThat(call(get("/auth/me"), null, full.get("accessToken").asText()).getResponse().getContentAsString())
                 .contains("PAYMENT_REVERSE_REQUEST").doesNotContain("\"PAYMENT_REVERSE\"");
         // an operator is not an administrator
@@ -222,8 +265,7 @@ class AuthFlowIntegrationTest {
         assertThat(call(post("/admin/users/" + id + "/deactivate"), null, admin).getResponse().getStatus()).isEqualTo(200);
         assertThat(call(post("/auth/login"), Map.of("username", name, "password", "Operator-New-Passw0rd-2"), null)
                 .getResponse().getStatus()).isEqualTo(401);
-        assertThat(call(post("/auth/refresh"), Map.of("refreshToken", full.get("refreshToken").asText()), null)
-                .getResponse().getStatus()).isEqualTo(401);
+        assertThat(refresh(fullCookie).getResponse().getStatus()).isEqualTo(401);
     }
 
     @Test

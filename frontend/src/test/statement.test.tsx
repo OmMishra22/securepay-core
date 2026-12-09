@@ -19,7 +19,7 @@ describe('describeLine', () => {
 
 describe('Activity statement', () => {
   beforeEach(() => {
-    setSession({ accessToken: 'a', refreshToken: 'r', claims: { sub: '1', username: 'asha', roles: ['CUSTOMER'], permissions: ['ACCOUNT_READ_OWN', 'PAYMENT_READ_OWN'], customerId: 5, mustChangePassword: false, exp: 0 } });
+    setSession({ accessToken: 'a', claims: { sub: '1', username: 'asha', roles: ['CUSTOMER'], permissions: ['ACCOUNT_READ_OWN', 'PAYMENT_READ_OWN'], customerId: 5, mustChangePassword: false, exp: 0 } });
   });
 
   it('shows funds added by staff as a credit, from the ledger', async () => {
