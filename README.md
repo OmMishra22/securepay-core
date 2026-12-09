@@ -102,6 +102,7 @@ sign-in. There are no default credentials in the repository.
 | Service unit and integration tests (Testcontainers) | `mvn clean verify` inside a service folder |
 | Frontend | `cd frontend && npm ci && npm test && npm run build` |
 | End-to-end through the gateway | `cd e2e && npm test` (needs a running stack and `E2E_ADMIN_PASSWORD`; see the header of `e2e/securepay.e2e.test.mjs`) |
+| Load and invariants | `cd loadtest && npm start` (see `loadtest/README.md`): steady and hot-account traffic, latency percentiles, money conservation, reconciliation |
 | CI | GitHub Actions builds and tests every service, the frontend, validates compose, builds all images and runs the end-to-end suite on the full stack |
 
 The end-to-end suite covers access control, maker-checker funding, idempotent replay, refusals, parallel payments that
@@ -120,6 +121,7 @@ frontend/              React 18 + TypeScript + Vite app and the nginx gateway
 mysql/                 database and user bootstrap
 monitoring/            Prometheus and Grafana provisioning
 e2e/                   end-to-end tests
+loadtest/              load test with financial invariants
 scripts/               launcher used by the .bat/.sh wrappers
 ```
 
@@ -138,7 +140,7 @@ scripts/               launcher used by the .bat/.sh wrappers
 - Access tokens stay valid until they expire (10 minutes) after a user is deactivated.
 - `user-service` still creates its schema with Hibernate `ddl-auto: update` rather than Flyway migrations.
 - Reconciliation endpoints have no per-account owner check (staff only).
-- Not load tested; no real payment network, KYC or regulatory integration.
+- Load tested only on a developer laptop through the gateway's rate limit; no real payment network, KYC or regulatory integration.
 
 ## Security review
 

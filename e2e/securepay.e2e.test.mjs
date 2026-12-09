@@ -37,11 +37,11 @@ async function login(username, password) {
 }
 
 /** Sign in and, when the account has a temporary password, replace it; returns a usable session. */
-async function signIn(username, password) {
+async function signIn(username, password, nextPassword) {
   let r = await login(username, password);
   assert.equal(r.status, 200, `login ${username}: ${r.text}`);
   if (r.body.mustChangePassword) {
-    const next = strongPassword();
+    const next = nextPassword ?? strongPassword();
     const c = await http('POST', '/auth/change-password', { token: r.body.accessToken, body: { currentPassword: password, newPassword: next } });
     assert.ok(c.status < 300, `change password ${username}: ${c.status} ${c.text}`);
     password = next;
@@ -80,7 +80,11 @@ async function registerCustomer(label) {
 
 before(async () => {
   assert.ok(ADMIN_PASSWORD, 'Set E2E_ADMIN_PASSWORD (AUTH_BOOTSTRAP_ADMIN_PASSWORD from .env).');
-  const admin = await signIn(ADMIN_USER, ADMIN_PASSWORD);
+  // The bootstrap password is temporary: the first test tool to run replaces it with a known follow-up
+  // (the original plus a suffix) so that the load test can also sign in afterwards.
+  const FOLLOW_UP = `${ADMIN_PASSWORD}Zz9!`;
+  let admin;
+  try { admin = await signIn(ADMIN_USER, ADMIN_PASSWORD, FOLLOW_UP); } catch { admin = await signIn(ADMIN_USER, FOLLOW_UP); }
   state.admin = { token: admin.token };
 
   const staff = async (label, roles) => {

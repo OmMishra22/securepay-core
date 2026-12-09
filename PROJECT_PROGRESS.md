@@ -265,3 +265,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - `SECURITY_REVIEW.md` (checked / fixed / open). Fixes: react-router 6 -> 7.18.7 (0 production npm advisories; sandbox `npm test` 68/68, `tsc -b`, `vite build` pass), non-root Java containers + `no-new-privileges` + `cap_drop: ALL`, user-service `show-sql` off, nginx `server_tokens off`, Dependabot, CI `npm audit` gate.
 - Needs a real run: containers starting as non-root with dropped capabilities (CI `e2e` job and owner `rebuild.bat`).
 - Still open: burst-drop diagnosis (logs requested), HTTPS mode, 10-minute token window after deactivation.
+
+## Phase 9.4 merged (PR #28, CI green incl. e2e with non-root containers) · Phase 9.5 — Load test (branch `transformation/phase-9-5-load-test`) — NOT YET VERIFIED
+- `loadtest/`: reusable Node load test (spread + hot-account phases, p50/p95/p99, outcome classes, money conservation, non-negative balances, both reconciliations, JSON results). CI runs a small smoke version after the e2e suite.
+- Sandbox: logic exercised against an in-memory mock gateway only (incl. dropped connections retried with the same key); never run against the real stack yet.
+- Dependabot: Spring Boot 3 -> 4 PRs #31-#34 closed; major Spring Boot bumps now ignored.
+- Open: cause of the dropped connections in the burst; HTTPS mode; token window after deactivation.
