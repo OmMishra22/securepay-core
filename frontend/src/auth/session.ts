@@ -1,5 +1,6 @@
-// Session state lives in memory. Only the refresh token is kept in sessionStorage (cleared when the tab closes) so a
-// page reload does not sign the person out. Access tokens are never persisted.
+// Session state lives in memory. The refresh token is an HttpOnly cookie that scripts cannot read; the only thing kept
+// in sessionStorage is a harmless "signed in" hint (cleared when the tab closes) so a page reload knows to ask the
+// server for a new access token. Access tokens are never persisted.
 export interface Claims {
   sub: string;
   username: string;
@@ -12,17 +13,15 @@ export interface Claims {
 
 export interface Session {
   accessToken: string;
-  refreshToken: string;
   claims: Claims;
 }
 
 export interface TokenResponse {
   accessToken: string;
-  refreshToken: string;
   mustChangePassword: boolean;
 }
 
-const STORAGE_KEY = 'sp.refresh';
+const HINT_KEY = 'sp.signedin';
 
 export function decodeClaims(jwt: string): Claims {
   const part = jwt.split('.')[1];
@@ -42,7 +41,7 @@ export function decodeClaims(jwt: string): Claims {
 }
 
 export function sessionFrom(r: TokenResponse): Session {
-  return { accessToken: r.accessToken, refreshToken: r.refreshToken, claims: decodeClaims(r.accessToken) };
+  return { accessToken: r.accessToken, claims: decodeClaims(r.accessToken) };
 }
 
 let current: Session | null = null;
@@ -53,19 +52,19 @@ export const getSession = () => current;
 export function setSession(s: Session | null) {
   current = s;
   try {
-    if (s) sessionStorage.setItem(STORAGE_KEY, s.refreshToken);
-    else sessionStorage.removeItem(STORAGE_KEY);
+    if (s) sessionStorage.setItem(HINT_KEY, '1');
+    else sessionStorage.removeItem(HINT_KEY);
   } catch {
     /* storage unavailable: the session simply will not survive a reload */
   }
   listeners.forEach((l) => l());
 }
 
-export function storedRefreshToken(): string | null {
+export function hasSessionHint(): boolean {
   try {
-    return sessionStorage.getItem(STORAGE_KEY);
+    return sessionStorage.getItem(HINT_KEY) === '1';
   } catch {
-    return null;
+    return false;
   }
 }
 

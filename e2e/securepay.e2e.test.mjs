@@ -75,7 +75,7 @@ async function registerCustomer(label) {
   });
   assert.ok(r.status === 200 || r.status === 201, `register ${label}: ${r.status} ${r.text}`);
   const s = await signIn(username, password);
-  return { username, token: s.token, cid: r.body.customerId };
+  return { username, password: s.password, token: s.token, cid: r.body.customerId };
 }
 
 before(async () => {
@@ -135,6 +135,36 @@ describe('access control (enforced by the backend, not the UI)', () => {
       const text = await (await fetch(`${BASE}${path}`)).text();
       assert.ok(!text.includes('"status":"UP"') && !text.includes('jvm_memory'), `${path} must not expose management data`);
     }
+  });
+});
+
+describe('session tokens', () => {
+  test('the refresh token is an HttpOnly cookie, never in the response body', async () => {
+    const c = await registerCustomer('cookie');
+    let res;
+    for (let i = 0; i < 12; i++) {
+      res = await fetch(`${BASE}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: c.username, password: c.password }) });
+      if (res.status !== 429) break;
+      await sleep(7000);
+    }
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.ok(body.accessToken);
+    assert.equal(body.refreshToken, undefined, 'refresh token must not be readable by page scripts');
+    const cookie = res.headers.getSetCookie().find((h) => h.startsWith('sp_refresh='));
+    assert.ok(cookie, 'Set-Cookie sp_refresh');
+    assert.match(cookie, /HttpOnly/i);
+    assert.match(cookie, /SameSite=Strict/i);
+    assert.match(cookie, /Path=\/api\/auth/i);
+    const pair = cookie.split(';')[0];
+
+    const noHeader = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { Cookie: pair } });
+    assert.equal(noHeader.status, 403, 'refresh needs the custom header');
+    const ok = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { Cookie: pair, 'X-Requested-With': 'securepay-web' } });
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).refreshToken, undefined);
+    const reuse = await fetch(`${BASE}/api/auth/refresh`, { method: 'POST', headers: { Cookie: pair, 'X-Requested-With': 'securepay-web' } });
+    assert.equal(reuse.status, 401, 'a used refresh token is rejected');
   });
 });
 

@@ -11,7 +11,7 @@ or assessed against PCI DSS or any banking standard.
 
 | Area | What is implemented |
 |---|---|
-| Authentication | Sign-in with RS256-signed JWT access tokens and single-use rotating refresh tokens, lockout after failed attempts, forced password change for temporary passwords |
+| Authentication | Sign-in with RS256-signed JWT access tokens and single-use rotating refresh tokens kept in an `HttpOnly` `SameSite=Strict` cookie (scripts cannot read them), lockout after failed attempts, forced password change for temporary passwords |
 | Authorization | Role-based permissions enforced on the backend for every endpoint; customers can only reach their own account |
 | Administration | Create, deactivate and unlock users, assign roles, reset passwords, browse the audit trail |
 | Customer banking | Balance, send money (payee check, review, confirmation), statement, payment status |
@@ -125,6 +125,7 @@ scripts/               launcher used by the .bat/.sh wrappers
 
 ## Security notes
 
+- The refresh token is never exposed to page scripts (`HttpOnly` cookie, custom-header check on refresh and logout). Set `AUTH_COOKIE_SECURE=true` behind HTTPS.
 - Passwords are bcrypt hashed; JWTs are signed with RS256 and short-lived (10 minutes); refresh tokens are single use.
 - Every protected endpoint checks a permission on the server; customer endpoints also check ownership.
 - Sensitive actions are audited; funding, reversals and configuration changes require a second person.
@@ -134,7 +135,6 @@ scripts/               launcher used by the .bat/.sh wrappers
 ## Known limitations
 
 - Kafka runs without authentication or encryption (development setup).
-- The refresh token is kept in `sessionStorage`; moving it to an `HttpOnly` cookie is planned.
 - Access tokens stay valid until they expire (10 minutes) after a user is deactivated.
 - `user-service` still creates its schema with Hibernate `ddl-auto: update` rather than Flyway migrations.
 - Reconciliation endpoints have no per-account owner check (staff only).

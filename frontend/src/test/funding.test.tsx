@@ -7,7 +7,7 @@ import { Funding } from '../pages/Funding';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const signIn = (username: string, permissions: string[]) =>
-  setSession({ accessToken: 'a', refreshToken: 'r', claims: { sub: '1', username, roles: ['STAFF'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
+  setSession({ accessToken: 'a', claims: { sub: '1', username, roles: ['STAFF'], permissions, customerId: null, mustChangePassword: false, exp: 0 } });
 const mount = () => render(<MemoryRouter><AuthProvider><Funding /></AuthProvider></MemoryRouter>);
 const row = (over: object = {}) => ({ id: 4, customerId: 5, customerName: 'Asha', amount: 250, reason: 'advance', status: 'PENDING', maker: 'maya', checker: null, decisionNote: null, createdAt: '2026-01-01T00:00:00Z', postedAt: null, expiresAt: null, ...over });
 

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { api, refreshSession } from '../api/client';
-import { getSession, hasPermission, sessionFrom, setSession, storedRefreshToken, subscribe, type Claims, type TokenResponse } from './session';
+import { api, CSRF_HEADER, refreshSession } from '../api/client';
+import { getSession, hasPermission, sessionFrom, setSession, hasSessionHint, subscribe, type Claims, type TokenResponse } from './session';
 
 interface AuthValue {
   ready: boolean;
@@ -14,7 +14,7 @@ const Ctx = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const session = useSyncExternalStore(subscribe, getSession);
-  const [ready, setReady] = useState(() => getSession() !== null || !storedRefreshToken());
+  const [ready, setReady] = useState(() => getSession() !== null || !hasSessionHint());
 
   useEffect(() => {
     if (ready) return;
@@ -27,11 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    const token = getSession()?.refreshToken;
+    const wasSignedIn = getSession() !== null;
     setSession(null);
-    if (token) {
+    if (wasSignedIn) {
       try {
-        await api('/auth/logout', { method: 'POST', body: { refreshToken: token }, anonymous: true });
+        await api('/auth/logout', { method: 'POST', headers: CSRF_HEADER, anonymous: true });
       } catch {
         /* the token expires on its own; local sign-out already happened */
       }

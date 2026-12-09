@@ -7,14 +7,14 @@ function jwt(payload: object): string {
   return `${b64({})}.${b64(payload)}.s`;
 }
 const claims = { sub: '1', username: 'u', roles: [], permissions: [], customerId: 1, mustChangePassword: false, exp: 0 };
-const session = (access: string, refresh: string): Session => ({ accessToken: access, refreshToken: refresh, claims });
+const session = (access: string): Session => ({ accessToken: access, claims });
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
-  setSession(session('old-access', 'refresh-1'));
+  setSession(session('old-access'));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -22,6 +22,13 @@ afterEach(() => {
 });
 
 describe('api client', () => {
+  it('does not call the server to refresh when there is no session', async () => {
+    setSession(null);
+    const { refreshSession } = await import('../api/client');
+    expect(await refreshSession()).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('sends the bearer token and returns parsed JSON', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { ok: true }));
     expect(await api('/users/1/balance')).toEqual({ ok: true });
@@ -34,17 +41,23 @@ describe('api client', () => {
     const fresh = jwt({ sub: '1' });
     fetchMock
       .mockResolvedValueOnce(json(401, { message: 'expired' }))
-      .mockResolvedValueOnce(json(200, { accessToken: fresh, refreshToken: 'refresh-2', mustChangePassword: false }))
+      .mockResolvedValueOnce(json(200, { accessToken: fresh, mustChangePassword: false }))
       .mockResolvedValueOnce(json(200, { done: 1 }));
     expect(await api('/x')).toEqual({ done: 1 });
     expect(fetchMock.mock.calls[2][1].headers.Authorization).toBe(`Bearer ${fresh}`);
-    expect(getSession()?.refreshToken).toBe('refresh-2');
+    expect(getSession()?.accessToken).toBe(fresh);
+    // The refresh token is an HttpOnly cookie: nothing is sent in the body and a custom header marks the request.
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe('/api/auth/refresh');
+    expect(init.body).toBeUndefined();
+    expect(init.headers['X-Requested-With']).toBe('securepay-web');
+    expect(JSON.stringify(sessionStorage)).not.toMatch(/refresh/i);
   });
 
   it('shares one refresh between concurrent 401s (refresh tokens are single use)', async () => {
     const fresh = jwt({ sub: '1' });
     fetchMock.mockImplementation(async (url: string, init: RequestInit & { headers: Record<string, string> }) => {
-      if (url === '/api/auth/refresh') return json(200, { accessToken: fresh, refreshToken: 'refresh-2', mustChangePassword: false });
+      if (url === '/api/auth/refresh') return json(200, { accessToken: fresh, mustChangePassword: false });
       return init.headers.Authorization === `Bearer ${fresh}` ? json(200, { ok: true }) : json(401, {});
     });
     await Promise.all([api('/a'), api('/b'), api('/c')]);

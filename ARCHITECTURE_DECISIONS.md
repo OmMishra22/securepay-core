@@ -89,3 +89,9 @@ Customer credits are proposed by a maker (`FUNDING_REQUEST`, operators and finan
 - Container healthchecks now call `/actuator/health` (includes the database), so "healthy" means ready, not merely "process answers".
 - Metrics: Micrometer Prometheus registry; JVM, HTTP (rate, errors, latency percentiles), Hikari pool. Prometheus (7-day retention) is internal-only; Grafana is published on `127.0.0.1:3001` only, with a generated admin password and a provisioned "SecurePay overview" dashboard. No custom business counters yet.
 - Audit IPs: auth-service trusts `X-Forwarded-For` (`forward-headers-strategy: native`). Safe because the gateway overwrites the header with the connection address and services are not reachable from outside. On Docker Desktop (Windows/macOS) the gateway still sees Docker's NAT address, so local audit IPs may still show a Docker address; on a Linux host they are the real client addresses.
+
+## ADR-027: Refresh token in an HttpOnly cookie
+- Problem: a refresh token in `sessionStorage` can be stolen by any injected script (XSS). The access token already lives only in memory and expires in 10 minutes.
+- Decision: login and refresh set `sp_refresh` as `HttpOnly; SameSite=Strict; Path=/api/auth` (session cookie, `Secure` when `AUTH_COOKIE_SECURE=true`). The JSON body no longer carries the refresh token. Refresh and logout read the cookie and additionally require the custom header `X-Requested-With: securepay-web` (defence in depth against cross-site requests). A rejected refresh clears the cookie. Single-use rotation and theft detection are unchanged.
+- The browser keeps only a non-secret "signed in" hint in `sessionStorage` to decide whether to ask the server for a new access token after a reload.
+- Not addressed: a script that can run in the page can still call the API while the page is open; the strict Content-Security-Policy at the gateway is the control for that. Non-browser API clients must now keep the cookie themselves.
