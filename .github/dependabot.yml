@@ -1,0 +1,10 @@
+version: 2
+updates:
+  - { package-ecosystem: maven, directory: /auth-service, schedule: { interval: weekly } }
+  - { package-ecosystem: maven, directory: /config-service, schedule: { interval: weekly } }
+  - { package-ecosystem: maven, directory: /ledger-service, schedule: { interval: weekly } }
+  - { package-ecosystem: maven, directory: /notification-service, schedule: { interval: weekly } }
+  - { package-ecosystem: maven, directory: /payment-service, schedule: { interval: weekly } }
+  - { package-ecosystem: maven, directory: /user-service, schedule: { interval: weekly } }
+  - { package-ecosystem: npm, directory: /frontend, schedule: { interval: weekly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

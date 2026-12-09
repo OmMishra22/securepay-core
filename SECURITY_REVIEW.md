@@ -1,0 +1,35 @@
+# Security review (Phase 9)
+
+Scope: this repository as of Phase 9.4. It is a self-review by the project, not an independent audit or certification.
+SecurePay Core makes no PCI DSS or bank-grade claim.
+
+## Checked and found sound
+| Area | Evidence |
+|---|---|
+| Authorization on every endpoint | `@PreAuthorize` permissions plus ownership checks; `e2e` tests cover anonymous, cross-customer, self-credit and staff-limit cases |
+| Maker-checker | Single conditional UPDATE; maker cannot approve own request; covered by `e2e` |
+| Money safety | `BigDecimal`/DECIMAL, ledger triggers, idempotency, row-lock ordering; parallel-overspend test and both reconciliations in `e2e` |
+| Passwords | bcrypt, lockout after repeated failures, gateway sign-in rate limit |
+| Tokens | RS256 JWT, 10 minute access token in memory, single-use rotating refresh token with reuse detection |
+| Injection | JPA/JPQL with bound parameters; the only concatenated SQL (ledger reconciliation) joins fixed constants, never user input |
+| Secrets | Generated locally into a git-ignored `.env`; none in the repository; per-service least-privilege DB users |
+| Logging | No request bodies, passwords or tokens are logged; error responses carry a generic message for unexpected failures; `show-sql` is off everywhere |
+| Network exposure | Only the gateway (3000) and loopback-only Grafana (3001) are published; management port 8081 is internal |
+
+## Fixed in this review
+- Refresh token moved from `sessionStorage` to an `HttpOnly`, `SameSite=Strict` cookie with a custom-header check (ADR-027).
+- `react-router` upgraded to 7.18.7: the 6.x line had open-redirect and ReDoS advisories with no 6.x fix. Production dependencies now audit clean; CI fails on high advisories (`npm audit --omit=dev`).
+- Java services run as an unprivileged user with `no-new-privileges` and all Linux capabilities dropped.
+- user-service no longer logs SQL (`show-sql` was on).
+- nginx no longer advertises its version.
+- Dependabot opens weekly update PRs for Maven, npm and GitHub Actions.
+
+## Open (accepted for now, in priority order)
+1. **No TLS in the local setup.** Plain HTTP on localhost. A real deployment must terminate TLS in front of the gateway, add HSTS and set `AUTH_COOKIE_SECURE=true`.
+2. **Access tokens outlive deactivation** by up to 10 minutes; refresh tokens are revoked immediately.
+3. **Kafka is PLAINTEXT** without authentication (development setup).
+4. **user-service schema** is created by Hibernate `ddl-auto: update`, not reviewed migrations.
+5. **Reconciliation** endpoints are staff only but have no per-account scope; payment-side reconciliation tables have no immutability triggers.
+6. **nginx** master process runs as root inside its container (workers are unprivileged); an unprivileged nginx image would need a different listen port.
+7. Dev-only: `docker-compose.dev-db.yml` publishes MySQL on loopback; do not use it outside a development machine.
+8. No dependency or container image vulnerability scan for Java/OS layers beyond Dependabot update PRs.

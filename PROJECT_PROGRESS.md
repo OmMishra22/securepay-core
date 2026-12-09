@@ -260,3 +260,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - auth-service: `RefreshCookie`, login/refresh/logout use the HttpOnly SameSite=Strict cookie, body no longer has `refreshToken`, CSRF header required on refresh/logout, `auth.cookie.secure`. `AuthFlowIntegrationTest` rewritten for cookies (+2 tests). Frontend: session no longer stores the token; `npm test` 68/68, `tsc -b` and `vite build` clean. e2e: new "session tokens" test through the gateway.
 - Java NOT compiled in the sandbox; CI and `mvn clean test` in auth-service are the check. Existing signed-in browsers must sign in again once.
 - Open: burst of 12 parallel payments showed 8 dropped connections in the owner's run (money stayed correct); waiting for logs to diagnose.
+
+## Phase 9.3 merged (PR #27, owner verified, CI green) · Phase 9.4 — Security review (branch `transformation/phase-9-4-security-review`) — NOT YET VERIFIED
+- `SECURITY_REVIEW.md` (checked / fixed / open). Fixes: react-router 6 -> 7.18.7 (0 production npm advisories; sandbox `npm test` 68/68, `tsc -b`, `vite build` pass), non-root Java containers + `no-new-privileges` + `cap_drop: ALL`, user-service `show-sql` off, nginx `server_tokens off`, Dependabot, CI `npm audit` gate.
+- Needs a real run: containers starting as non-root with dropped capabilities (CI `e2e` job and owner `rebuild.bat`).
+- Still open: burst-drop diagnosis (logs requested), HTTPS mode, 10-minute token window after deactivation.

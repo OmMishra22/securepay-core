@@ -140,6 +140,10 @@ scripts/               launcher used by the .bat/.sh wrappers
 - Reconciliation endpoints have no per-account owner check (staff only).
 - Not load tested; no real payment network, KYC or regulatory integration.
 
+## Security review
+
+[SECURITY_REVIEW.md](SECURITY_REVIEW.md) lists what was checked, what was fixed, and what remains open.
+
 ## Project history
 
 [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md) lists every completed unit, what was verified and how.
