@@ -95,3 +95,8 @@ Customer credits are proposed by a maker (`FUNDING_REQUEST`, operators and finan
 - Decision: login and refresh set `sp_refresh` as `HttpOnly; SameSite=Strict; Path=/api/auth` (session cookie, `Secure` when `AUTH_COOKIE_SECURE=true`). The JSON body no longer carries the refresh token. Refresh and logout read the cookie and additionally require the custom header `X-Requested-With: securepay-web` (defence in depth against cross-site requests). A rejected refresh clears the cookie. Single-use rotation and theft detection are unchanged.
 - The browser keeps only a non-secret "signed in" hint in `sessionStorage` to decide whether to ask the server for a new access token after a reload.
 - Not addressed: a script that can run in the page can still call the API while the page is open; the strict Content-Security-Policy at the gateway is the control for that. Non-browser API clients must now keep the cookie themselves.
+
+## ADR-028: Container and dependency hardening
+- Java service images run as a non-root user; compose adds `no-new-privileges` and `cap_drop: ALL` (the JVM needs no capabilities and listens on unprivileged ports).
+- The web app moves to react-router 7 because every 6.x release carries unfixed advisories; only declarative routing is used, so the change is a version bump. CI audits production npm dependencies and fails on high severity.
+- nginx stays as the root-master image to keep port 80 and the existing healthchecks; the trade-off is recorded in SECURITY_REVIEW.md.

@@ -13,4 +13,7 @@ RUN --mount=type=cache,id=securepay-m2,target=/root/.m2,sharing=locked \
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=builder /build/target/*.jar app.jar
+# Run as an unprivileged user: a compromised service gets no root inside the container.
+RUN addgroup -S app && adduser -S -G app app
+USER app
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
