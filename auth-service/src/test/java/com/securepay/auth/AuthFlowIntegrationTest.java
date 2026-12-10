@@ -153,7 +153,11 @@ class AuthFlowIntegrationTest {
 
     @Test
     void clientMistakesAreFourHundredsNotFiveHundreds() throws Exception {
-        assertThat(mvc.perform(get("/auth/login")).andReturn().getResponse().getStatus()).as("wrong method").isEqualTo(405);
+        String name = "mis" + UUID.randomUUID().toString().substring(0, 8);
+        register(name);
+        String token = login(name, STRONG).get("accessToken").asText();
+        assertThat(mvc.perform(get("/auth/change-password").header("Authorization", "Bearer " + token)).andReturn().getResponse().getStatus())
+                .as("wrong method on a POST-only endpoint").isEqualTo(405);
         assertThat(mvc.perform(post("/auth/login").contentType("application/json").content("{ not json")).andReturn().getResponse().getStatus())
                 .as("malformed body").isEqualTo(400);
     }
