@@ -22,6 +22,7 @@ SecurePay Core makes no PCI DSS or bank-grade claim.
 - Java services run as an unprivileged user with `no-new-privileges` and all Linux capabilities dropped.
 - user-service no longer logs SQL (`show-sql` was on).
 - nginx no longer advertises its version.
+- Spring Boot 3.1.6 (out of support) upgraded to 3.5.16 in all six services (Phase 9.6).
 - Dependabot opens weekly update PRs for Maven, npm and GitHub Actions.
 
 ## Open (accepted for now, in priority order)

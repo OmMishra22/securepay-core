@@ -152,6 +152,13 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void clientMistakesAreFourHundredsNotFiveHundreds() throws Exception {
+        assertThat(mvc.perform(get("/auth/login")).andReturn().getResponse().getStatus()).as("wrong method").isEqualTo(405);
+        assertThat(mvc.perform(post("/auth/login").contentType("application/json").content("{ not json")).andReturn().getResponse().getStatus())
+                .as("malformed body").isEqualTo(400);
+    }
+
+    @Test
     void refreshTokenLivesOnlyInAnHttpOnlyCookie() throws Exception {
         String name = "cok" + UUID.randomUUID().toString().substring(0, 8);
         register(name);

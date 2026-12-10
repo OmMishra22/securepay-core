@@ -113,11 +113,32 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(error, HttpStatus.UNAUTHORIZED);
     }
 
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class, org.springframework.web.HttpRequestMethodNotSupportedException.class,
+            org.springframework.web.HttpMediaTypeNotSupportedException.class, org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ErrorResponse> handleClientError(Exception ex, HttpServletRequest request) {
+        HttpStatus status = clientErrorStatus(ex);
+        ErrorResponse error = new ErrorResponse(status.name(), clientErrorMessage(status), status.value(), request.getRequestURI());
+        return new ResponseEntity<>(error, status);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneric(Exception ex, HttpServletRequest request) {
         logger.error("Unexpected error on {}: {}", request.getRequestURI(), ex.getMessage(), ex);
         ErrorResponse error = new ErrorResponse("INTERNAL_SERVER_ERROR", "An unexpected error occurred",
                 HttpStatus.INTERNAL_SERVER_ERROR.value(), request.getRequestURI());
         return new ResponseEntity<>(error, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /** Client mistakes raised by Spring MVC itself (unknown path, wrong method, bad body) are 4xx, never 500. */
+    private static HttpStatus clientErrorStatus(Exception ex) {
+        if (ex instanceof org.springframework.web.servlet.resource.NoResourceFoundException) return HttpStatus.NOT_FOUND;
+        if (ex instanceof org.springframework.web.HttpRequestMethodNotSupportedException) return HttpStatus.METHOD_NOT_ALLOWED;
+        if (ex instanceof org.springframework.web.HttpMediaTypeNotSupportedException) return HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+        return HttpStatus.BAD_REQUEST;
+    }
+
+    private static String clientErrorMessage(HttpStatus status) {
+        return status == HttpStatus.BAD_REQUEST ? "Malformed or invalid request" : status.getReasonPhrase();
     }
 }

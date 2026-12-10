@@ -78,6 +78,14 @@ public ResponseEntity<Map<String, Object>> handleMethodArgumentNotValid(MethodAr
         return buildResponse("Insufficient permissions", HttpStatus.FORBIDDEN);
     }
 
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class, org.springframework.web.HttpRequestMethodNotSupportedException.class,
+            org.springframework.web.HttpMediaTypeNotSupportedException.class, org.springframework.web.bind.MissingServletRequestParameterException.class,
+            org.springframework.http.converter.HttpMessageNotReadableException.class, org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, Object>> handleClientError(Exception ex) {
+        HttpStatus status = clientErrorStatus(ex);
+        return buildResponse(clientErrorMessage(status), status);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGeneric(Exception ex) {
         return buildResponse("Internal Server Error", HttpStatus.INTERNAL_SERVER_ERROR);
@@ -92,5 +100,17 @@ public ResponseEntity<Map<String, Object>> handleMethodArgumentNotValid(MethodAr
         body.put("message", message);
 
         return new ResponseEntity<>(body, status);
+    }
+
+    /** Client mistakes raised by Spring MVC itself (unknown path, wrong method, bad body) are 4xx, never 500. */
+    private static HttpStatus clientErrorStatus(Exception ex) {
+        if (ex instanceof org.springframework.web.servlet.resource.NoResourceFoundException) return HttpStatus.NOT_FOUND;
+        if (ex instanceof org.springframework.web.HttpRequestMethodNotSupportedException) return HttpStatus.METHOD_NOT_ALLOWED;
+        if (ex instanceof org.springframework.web.HttpMediaTypeNotSupportedException) return HttpStatus.UNSUPPORTED_MEDIA_TYPE;
+        return HttpStatus.BAD_REQUEST;
+    }
+
+    private static String clientErrorMessage(HttpStatus status) {
+        return status == HttpStatus.BAD_REQUEST ? "Malformed or invalid request" : status.getReasonPhrase();
     }
 }

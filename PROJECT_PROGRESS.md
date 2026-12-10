@@ -271,3 +271,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Sandbox: logic exercised against an in-memory mock gateway only (incl. dropped connections retried with the same key); never run against the real stack yet.
 - Dependabot: Spring Boot 3 -> 4 PRs #31-#34 closed; major Spring Boot bumps now ignored.
 - Open: cause of the dropped connections in the burst; HTTPS mode; token window after deactivation.
+
+## Phase 9.5 merged (PR #42, CI green) · Phase 9.6 — Spring Boot 3.5.16 (branch `transformation/phase-9-6-spring-boot-3-5`) — NOT YET VERIFIED
+- All six poms 3.1.6 -> 3.5.16. Upgrade exposed a defect: unknown path / wrong method / malformed JSON returned 500 (catch-all handlers). Added 4xx mapping in all six exception handlers; new `AuthFlowIntegrationTest.clientMistakesAreFourHundredsNotFiveHundreds`.
+- Java NOT compiled in the sandbox; CI (all six services + e2e + load smoke) is the check. Dependabot PRs #43-#48 are superseded by this branch.
+- Open: load test results from the owner, burst-drop diagnosis, HTTPS mode, 10-minute token window, TypeScript 7 bump (#49, failing).
