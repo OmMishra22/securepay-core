@@ -100,3 +100,7 @@ Customer credits are proposed by a maker (`FUNDING_REQUEST`, operators and finan
 - Java service images run as a non-root user; compose adds `no-new-privileges` and `cap_drop: ALL` (the JVM needs no capabilities and listens on unprivileged ports).
 - The web app moves to react-router 7 because every 6.x release carries unfixed advisories; only declarative routing is used, so the change is a version bump. CI audits production npm dependencies and fails on high severity.
 - nginx stays as the root-master image to keep port 80 and the existing healthchecks; the trade-off is recorded in SECURITY_REVIEW.md.
+
+## ADR-029: Spring Boot 3.5 and explicit 4xx for framework client errors
+- Spring Boot 3.1 no longer receives fixes; all services moved to 3.5.16 (same major line, so no Jakarta or API migration). Boot 4 stays a separate, planned migration.
+- Spring 6.1+ raises `NoResourceFoundException` for unknown paths instead of answering 404 itself. Each service's catch-all handler would have turned that, and wrong-method or malformed-body requests, into HTTP 500. Every service now maps these client mistakes to 404/405/415/400 explicitly. Found because Dependabot's upgrade PR failed `NotificationSecurityTest`.
