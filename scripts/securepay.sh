@@ -3,8 +3,11 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 ENV_FILE=".env"
-CMD="${1:-up}"
-FORCE="${2:-}"
+CMD="${1:-up}"; shift || true
+FORCE=""; MODE=""
+for a in "$@"; do case "$a" in --force) FORCE="--force" ;; --https) MODE=https ;; --http) MODE=http ;; esac; done
+MARKER=".https"   # present = the gateway runs in HTTPS mode
+use_compose_files() { if [ "$1" = "yes" ]; then export COMPOSE_PATH_SEPARATOR=":" COMPOSE_FILE="docker-compose.yml:docker-compose.https.yml"; fi; }
 
 fail() { printf '\nERROR: %s\n' "$1" >&2; exit 1; }
 step() { printf '\n==> %s\n' "$1"; }
@@ -56,7 +59,12 @@ show_failure() {
 }
 
 start() {
-  prereqs; prepare_env
+  prereqs
+  [ "$MODE" = "https" ] && echo https >"$MARKER"
+  [ "$MODE" = "http" ] && rm -f "$MARKER"
+  USE_HTTPS=no; [ -f "$MARKER" ] && USE_HTTPS=yes
+  use_compose_files "$USE_HTTPS"
+  prepare_env
   if [ "$1" = "nocache" ]; then step "Rebuilding images from scratch"; docker compose build --no-cache || { show_failure; fail "Image build failed."; }; fi
   step "Building, starting and waiting for every service to be healthy (the first run takes several minutes)"
   local args=(up -d --build --wait)
@@ -64,15 +72,16 @@ start() {
   docker compose "${args[@]}" || { show_failure; fail "The stack did not become healthy."; }
   step "Checking the gateway"
   if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 10 http://localhost:3000/healthz >/dev/null || { show_failure; fail "Services are healthy but http://localhost:3000 did not answer."; }; fi
-  printf '\nSecurePay Core is running.\n  Web app : http://localhost:3000\n  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)\n  Admin   : %s  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)\n  Stop    : ./stop-all.sh  (keeps your data)    Reset: ./reset-environment.sh  (deletes ALL data)\n' "$(get AUTH_BOOTSTRAP_ADMIN_USERNAME)"
+  URL="http://localhost:3000"; [ "$USE_HTTPS" = "yes" ] && URL="https://localhost:3443  (self-signed certificate: the browser warns once; choose Advanced, then Continue)"
+  printf '\nSecurePay Core is running.\n  Web app : %s\n  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)\n  Admin   : %s  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)\n  Stop    : ./stop-all.sh  (keeps your data)    Reset: ./reset-environment.sh  (deletes ALL data)\n' "$URL" "$(get AUTH_BOOTSTRAP_ADMIN_USERNAME)"
 }
 
 case "$CMD" in
   up) start cache ;;
   rebuild) start nocache ;;
-  stop) prereqs; step "Stopping containers (your data is kept)"; docker compose down; echo "Stopped." ;;
+  stop) prereqs; use_compose_files yes; step "Stopping containers (your data is kept)"; docker compose down; echo "Stopped." ;;
   reset)
-    prereqs
+    prereqs; use_compose_files yes
     echo "This DELETES every database (users, balances, ledger, payments) and Kafka data."
     if [ "$FORCE" != "--force" ]; then read -r -p "Type RESET to continue: " answer; [ "$answer" = "RESET" ] || { echo "Cancelled. Nothing was deleted."; exit 0; }; fi
     docker compose down -v --remove-orphans

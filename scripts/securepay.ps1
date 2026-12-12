@@ -4,12 +4,19 @@
 #>
 param(
     [Parameter(Position = 0)][ValidateSet('up', 'stop', 'rebuild', 'reset')][string]$Command = 'up',
-    [switch]$Force
+    [switch]$Force,
+    [switch]$Https,
+    [switch]$Http
 )
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
 $envFile = Join-Path (Get-Location) '.env'
 $utf8 = New-Object System.Text.UTF8Encoding($false)
+$httpsMarker = Join-Path (Get-Location) '.https'   # present = the gateway runs in HTTPS mode
+
+function Use-ComposeFiles([bool]$withHttps) {
+    if ($withHttps) { $env:COMPOSE_PATH_SEPARATOR = ';'; $env:COMPOSE_FILE = 'docker-compose.yml;docker-compose.https.yml' }
+}
 
 # Windows PowerShell 5.1 turns native-command stderr into terminating errors under 'Stop'; check $LASTEXITCODE instead.
 function Native([scriptblock]$block) {
@@ -109,6 +116,10 @@ function Show-Failure {
 
 function Start-Stack([bool]$noCache) {
     Test-Prerequisites
+    if ($Https) { Set-Content -Path $httpsMarker -Value 'https' }
+    if ($Http -and (Test-Path $httpsMarker)) { Remove-Item -Force $httpsMarker }
+    $useHttps = Test-Path $httpsMarker
+    Use-ComposeFiles $useHttps
     Initialize-EnvFile
     if ($noCache) { Step 'Rebuilding images from scratch'; Native { docker compose build --no-cache }; if ($LASTEXITCODE -ne 0) { Show-Failure; Fail 'Image build failed.' } }
     Step 'Building, starting and waiting for every service to be healthy (the first run takes several minutes)'
@@ -121,7 +132,7 @@ function Start-Stack([bool]$noCache) {
     $cfg = (Read-EnvFile).Values
     Write-Host ''
     Write-Host 'SecurePay Core is running.' -ForegroundColor Green
-    Write-Host '  Web app : http://localhost:3000'
+    if ($useHttps) { Write-Host '  Web app : https://localhost:3443  (self-signed certificate: the browser warns once; choose Advanced, then Continue)' } else { Write-Host '  Web app : http://localhost:3000' }
     Write-Host '  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)'
     Write-Host "  Admin   : $($cfg['AUTH_BOOTSTRAP_ADMIN_USERNAME'])  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)"
     Write-Host '  Stop    : stop-all.bat  (keeps your data)    Reset: reset-environment.bat  (deletes ALL data)'
@@ -132,6 +143,7 @@ switch ($Command) {
     'rebuild' { Start-Stack $true }
     'stop' {
         Test-Prerequisites
+        Use-ComposeFiles $true
         Step 'Stopping containers (your data is kept)'
         Native { docker compose down }
         if ($LASTEXITCODE -ne 0) { Fail 'Could not stop the stack.' }
@@ -139,6 +151,7 @@ switch ($Command) {
     }
     'reset' {
         Test-Prerequisites
+        Use-ComposeFiles $true
         Write-Host 'This DELETES every database (users, balances, ledger, payments) and Kafka data.' -ForegroundColor Red
         if (-not $Force) {
             $answer = Read-Host 'Type RESET to continue'

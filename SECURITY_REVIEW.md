@@ -23,10 +23,11 @@ SecurePay Core makes no PCI DSS or bank-grade claim.
 - user-service no longer logs SQL (`show-sql` was on).
 - nginx no longer advertises its version.
 - Spring Boot 3.1.6 (out of support) upgraded to 3.5.16 in all six services (Phase 9.6).
+- Optional HTTPS mode for the gateway (Phase 9.7), verified in CI.
 - Dependabot opens weekly update PRs for Maven, npm and GitHub Actions.
 
 ## Open (accepted for now, in priority order)
-1. **No TLS in the local setup.** Plain HTTP on localhost. A real deployment must terminate TLS in front of the gateway, add HSTS and set `AUTH_COOKIE_SECURE=true`.
+1. **TLS is optional locally.** HTTPS mode exists (self-signed certificate, redirect, short-lived HSTS, `Secure` cookie) and CI tests it; the default is still plain HTTP on localhost. A real deployment needs a real certificate and a long HSTS lifetime.
 2. **Access tokens outlive deactivation** by up to 10 minutes; refresh tokens are revoked immediately.
 3. **Kafka is PLAINTEXT** without authentication (development setup).
 4. **user-service schema** is created by Hibernate `ddl-auto: update`, not reviewed migrations.

@@ -78,6 +78,10 @@ sign-in. There are no default credentials in the repository.
 | `rebuild` | Rebuild images and restart |
 | `reset-environment` | Delete **all** data and volumes (asks you to type RESET) |
 
+**Optional HTTPS:** `build-and-run.bat -Https` (or `./build-and-run.sh --https`) serves the gateway at https://localhost:3443 with a self-signed
+certificate (your browser warns once), redirects port 3000 to it, adds HSTS and marks the refresh cookie `Secure`. The mode is remembered until you
+pass `-Http` / `--http`. For a real domain, mount your own certificate (see `docker-compose.https.yml`).
+
 ### Try the flows
 
 1. Sign in as the administrator and change the password.
@@ -132,7 +136,7 @@ scripts/               launcher used by the .bat/.sh wrappers
 - Every protected endpoint checks a permission on the server; customer endpoints also check ownership.
 - Sensitive actions are audited; funding, reversals and configuration changes require a second person.
 - Secrets are generated locally into `.env` and never committed; services use per-service database users.
-- Local use is plain HTTP on localhost. Any real deployment must terminate TLS in front of the gateway.
+- Local use is plain HTTP by default; HTTPS mode is available (self-signed locally). Any real deployment must use a real certificate.
 
 ## Known limitations
 
