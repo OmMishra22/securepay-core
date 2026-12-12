@@ -281,3 +281,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - `docker-compose.https.yml`, nginx `listen.conf`/`hsts.conf` includes, launcher flags `-Https`/`-Http` (`--https`/`--http`), `.https` marker. CI gets a `gateway over HTTPS` job (health, HSTS, CSP, 301 redirect, `Secure; HttpOnly` cookie).
 - Sandbox: both launchers exercised against a fake docker (mode flags, marker file, COMPOSE_FILE for up/stop); nginx and TLS never run here. Found and fixed: `Remove-Item` needs `-Force` for the marker. The CI job is the real check.
 - Open: load-test numbers and burst-drop diagnosis (owner), 10-minute token window after deactivation, Kafka without authentication, user-service Flyway migration.
+
+## Phase 9.7 merged (PR #51, CI green incl. HTTPS job) · Phase 9.8 — Diagnostics for service-to-service failures (branch `transformation/phase-9-8-client-diagnostics`) — NOT YET VERIFIED
+- Owner's first load-test run failed in setup: `POST /auth/register` -> 503 PROFILE_SERVICE_UNAVAILABLE while all containers were healthy and neither service logged anything. Cause unknown: `UserProfileClient` swallowed the exception. Now logs exception type/message (never the body). Load test retries a 503 during setup and prints it.
+- Needs: owner rebuilds auth-service, reruns the load test, and pastes `docker compose logs auth-service` if it recurs.
