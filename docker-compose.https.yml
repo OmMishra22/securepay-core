@@ -1,0 +1,36 @@
+# Optional HTTPS for the gateway: build-and-run.bat -Https   (or ./build-and-run.sh --https)
+# Uses a self-signed certificate generated once into a Docker volume, so the browser shows a one-time warning.
+# For a real deployment mount your own certificate at /etc/nginx/tls/tls.crt and tls.key instead of tls-init.
+services:
+  tls-init:
+    image: alpine:3.20
+    restart: "no"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        test -s /tls/tls.crt || (apk add --no-cache openssl >/dev/null &&
+        openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout /tls/tls.key -out /tls/tls.crt
+        -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1)
+    volumes:
+      - tls-certs:/tls
+    networks:
+      - public
+
+  frontend:
+    depends_on:
+      tls-init:
+        condition: service_completed_successfully
+    ports:
+      - "3443:443"
+    volumes:
+      - tls-certs:/etc/nginx/tls:ro
+      - ./frontend/https/listen-https.conf:/etc/nginx/listen.conf:ro
+      - ./frontend/https/hsts.conf:/etc/nginx/hsts.conf:ro
+      - ./frontend/https/redirect.conf:/etc/nginx/conf.d/redirect.conf:ro
+
+  auth-service:
+    environment:
+      AUTH_COOKIE_SECURE: "true"   # the refresh cookie is only ever sent over HTTPS
+
+volumes:
+  tls-certs:

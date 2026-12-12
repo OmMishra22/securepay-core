@@ -60,3 +60,6 @@ frontend/dist/
 
 # Load test output
 loadtest/results/
+
+# Launcher mode marker (HTTPS on/off)
+.https

@@ -104,3 +104,9 @@ Customer credits are proposed by a maker (`FUNDING_REQUEST`, operators and finan
 ## ADR-029: Spring Boot 3.5 and explicit 4xx for framework client errors
 - Spring Boot 3.1 no longer receives fixes; all services moved to 3.5.16 (same major line, so no Jakarta or API migration). Boot 4 stays a separate, planned migration.
 - Spring 6.1+ raises `NoResourceFoundException` for unknown paths instead of answering 404 itself. Each service's catch-all handler would have turned that, and wrong-method or malformed-body requests, into HTTP 500. Every service now maps these client mistakes to 404/405/415/400 explicitly. Found because Dependabot's upgrade PR failed `NotificationSecurityTest`.
+
+## ADR-030: Optional HTTPS mode through a compose override
+- `docker-compose.https.yml` (selected by `-Https` / `--https`, remembered in a git-ignored `.https` marker) adds a one-shot `tls-init` that creates a self-signed certificate in a volume, publishes 3443, makes port 80 redirect (health stays plain for Docker), turns on HSTS and sets `AUTH_COOKIE_SECURE=true`. The launchers select it through `COMPOSE_FILE`, so every `docker compose` call, including stop and reset, sees the same services.
+- The gateway image is mode-agnostic: `nginx.conf` includes `listen.conf` and `hsts.conf`, which default to plain HTTP and no HSTS; the override mounts the HTTPS variants. One nginx config, no duplicated routes.
+- HSTS lifetime is 60 seconds locally on purpose: browsers apply it to the host name `localhost`, which would otherwise affect other local projects for a year. Raise it for a real domain.
+- Self-signed certificates are for local demonstration only; a deployment mounts a real certificate and key at `/etc/nginx/tls`.
