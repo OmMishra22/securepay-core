@@ -293,3 +293,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 ## Phase 9.9 (PR #53, latency histograms) · Phase 9.10 — First load-test numbers and a latency report (branch `transformation/phase-9-10-latency-report`)
 - Owner's first complete spread run (8 customers, target 10/s, 30 s): 154 sent (the 20-in-flight cap throttled the sender), 154 completed, 0 refused/unknown/throttled/dropped; throughput 4.6/s; latency p50 3.0 s, p95 9.9 s, p99 10.6 s, max 10.8 s. Correct but slow, and the tail is near the 10 s service-to-service read timeout.
 - Hypothesis (NOT yet measured): every ledger call uses HTTP Basic with BCrypt verification, several calls per payment, which would cap throughput near the observed rate. Added `loadtest/latency-report.mjs` to measure per-endpoint latency from Prometheus. If ledger endpoints that are cheap by nature show ~100 ms means, replace BCrypt for the machine credential with a constant-time comparison of a high-entropy secret (human passwords stay BCrypt).
+
+## 9.11 Fast service-to-service credential (ledger)
+- Latency report (15m, load test): trivial ledger calls cost ~240 ms mean (`GET /ledger/accounts/{id}`, `POST /ledger/accounts`), login 81 ms -> per-call BCrypt on the HTTP Basic machine credential confirmed as the dominant fixed cost. Before: spread p50 3183 ms / p99 8924 ms, 4.77/s; hot account 7.05/s.
+- Change: `MachineSecretEncoder` (SHA-256 + constant-time compare) replaces BCrypt for the generated high-entropy ledger credential only. Human passwords unchanged (BCrypt in auth-service).
+- Tests: `MachineSecretEncoderTest` added; CI is the verification (sandbox cannot build Java). Re-run load test + latency report to measure gain.
