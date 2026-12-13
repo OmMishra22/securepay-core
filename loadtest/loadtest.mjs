@@ -133,7 +133,13 @@ async function main() {
   const customers = [];
   for (let i = 0; i < N; i++) {
     const username = `load_c${i}_${rand(6)}`; const password = `Tt1!${rand(16)}`;
-    const r = await http('POST', '/auth/register', { body: { username, fullName: `Load ${i}`, email: `${username}@example.test`, phone: `9${Math.floor(Math.random() * 1e9).toString().padStart(9, '0')}`, password } });
+    let r;
+    for (let attempt = 1; attempt <= 3; attempt++) { // the API itself says "please retry" on a 503; a username clash on retry would be a 409
+      r = await http('POST', '/auth/register', { body: { username, fullName: `Load ${i}`, email: `${username}@example.test`, phone: `9${Math.floor(Math.random() * 1e9).toString().padStart(9, '0')}`, password } });
+      if (r.status !== 503) break;
+      console.log(`register attempt ${attempt} got 503 (${r.body?.errorCode ?? 'no code'}); retrying`);
+      await sleep(3000);
+    }
     if (r.status >= 300) throw new Error(`register: ${r.status} ${r.text}`);
     customers.push({ username, cid: r.body.customerId, token: await signIn(username, password) });
   }
