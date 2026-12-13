@@ -36,3 +36,7 @@ Limits to know about
 - The gateway allows about 20 requests per second (burst 40) per client address, so a single machine cannot push the services harder than that through it. Rates above it show up as "throttled", which is the limiter working. To measure raw service capacity, raise the `api` limit in `frontend/nginx.conf` temporarily.
 - Access tokens last 10 minutes; keep runs under about 8 minutes.
 - Numbers from Docker Desktop on a laptop are for comparing before and after a change on the same machine, not absolute capacity claims.
+
+## Where did the time go?
+
+Right after a run, `node latency-report.mjs 15m` prints each endpoint's call count, mean latency and share of the total time spent serving requests, using the services' own metrics from Prometheus (queried inside Docker; nothing extra is published). A call that is cheap by nature but shows a large mean, such as a simple account lookup, points at overhead in the request path rather than in the business logic.
