@@ -29,6 +29,16 @@ management:
     health:
       show-details: never
   metrics:
+    distribution:
+      # Publishes http_server_requests_seconds_bucket so Prometheus can compute p50/p95/p99 across instances
+      # (client-side percentiles cannot be aggregated). The bounds keep the number of buckets, and so the
+      # storage per endpoint, small.
+      percentiles-histogram:
+        http.server.requests: true
+      minimum-expected-value:
+        http.server.requests: 5ms
+      maximum-expected-value:
+        http.server.requests: 30s
     tags:
       application: config-service
 

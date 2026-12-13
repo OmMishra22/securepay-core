@@ -90,6 +90,13 @@ jobs:
           export E2E_ADMIN_PASSWORD="$(grep '^AUTH_BOOTSTRAP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"
           export E2E_ADMIN_USERNAME="$(grep '^AUTH_BOOTSTRAP_ADMIN_USERNAME=' .env | cut -d= -f2-)"
           cd e2e && npm test
+      - name: Latency histogram buckets are published to Prometheus
+        run: |
+          for s in auth-service payment-service user-service; do
+            n=$(docker compose exec -T $s wget -qO- http://127.0.0.1:8081/actuator/prometheus | grep -c '^http_server_requests_seconds_bucket' || true)
+            echo "$s: $n bucket series"
+            test "$n" -gt 0
+          done
       - name: Load test smoke (small, checks the invariants hold under traffic)
         run: |
           export E2E_ADMIN_PASSWORD="$(grep '^AUTH_BOOTSTRAP_ADMIN_PASSWORD=' .env | cut -d= -f2-)"

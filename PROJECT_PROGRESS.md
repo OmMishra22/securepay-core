@@ -285,3 +285,7 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 ## Phase 9.7 merged (PR #51, CI green incl. HTTPS job) · Phase 9.8 — Diagnostics for service-to-service failures (branch `transformation/phase-9-8-client-diagnostics`) — NOT YET VERIFIED
 - Owner's first load-test run failed in setup: `POST /auth/register` -> 503 PROFILE_SERVICE_UNAVAILABLE while all containers were healthy and neither service logged anything. Cause unknown: `UserProfileClient` swallowed the exception. Now logs exception type/message (never the body). Load test retries a 503 during setup and prints it.
 - Needs: owner rebuilds auth-service, reruns the load test, and pastes `docker compose logs auth-service` if it recurs.
+
+## Phase 9.8 merged (PR #52, CI green; owner reran the load test: all checks passed) · Phase 9.9 — Latency histograms (branch `transformation/phase-9-9-latency-histograms`) — NOT YET VERIFIED
+- Owner's review point: percentile histograms were not enabled, so `http_server_requests_seconds_bucket` did not exist and the dashboard's p95 panel showed no data (my bug). All six services now publish the histogram (bounded 5 ms to 30 s); dashboard gains p50/p95/p99 and payment-latency panels; CI asserts bucket series exist after the e2e traffic.
+- Owner check: after `rebuild.bat`, send a few payments, open Grafana (http://localhost:3001), the latency panels should fill within about a minute.
