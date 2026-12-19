@@ -136,14 +136,15 @@ class FundingServiceTest {
         when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(2L);
         assertThrows(ValidationException.class, () -> service.requestOwn(5L, "u5", "asha", new BigDecimal("500.01"), "r"));
         assertThrows(ConflictException.class, () -> service.requestOwn(5L, "u5", "asha", BigDecimal.TEN, "r"));
+        when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(0L);
         assertThrows(ValidationException.class, () -> service.requestOwn(5L, "u5", "asha", null, "r"));
         verify(requests, never()).save(any());
     }
 
     @Test
     void aCustomerOnlyEverListsTheirOwnRequests() {
-        stored(FundingStatus.PENDING, "u5");
-        when(requests.findByCustomerIdOrderByIdDesc(eq(5L), any())).thenReturn(List.of(requests.findById(9L).get()));
+        FundingRequest own = stored(FundingStatus.PENDING, "u5");
+        when(requests.findByCustomerIdOrderByIdDesc(eq(5L), any())).thenReturn(List.of(own));
         var rows = service.listOwn(5L, 20);
         assertEquals(1, rows.size());
         verify(requests, never()).findAllByOrderByIdDesc(any());
