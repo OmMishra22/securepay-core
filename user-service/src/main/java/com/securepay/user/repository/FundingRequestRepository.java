@@ -41,4 +41,8 @@ public interface FundingRequestRepository extends JpaRepository<FundingRequest, 
     List<FundingRequest> findAllByOrderByIdDesc(Pageable page);
 
     List<FundingRequest> findByStatusOrderByIdDesc(FundingStatus status, Pageable page);
+
+    long countByCustomerIdAndStatus(Long customerId, FundingStatus status);
+
+    List<FundingRequest> findByCustomerIdOrderByIdDesc(Long customerId, Pageable page);
 }

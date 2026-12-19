@@ -18,6 +18,8 @@ securepay:
   funding:
     max-amount: ${FUNDING_MAX_AMOUNT:1000000.00}
     expiry-hours: ${FUNDING_EXPIRY_HOURS:24}
+    customer-max-amount: ${FUNDING_CUSTOMER_MAX_AMOUNT:100000.00}   # per request, customer-initiated
+    customer-max-pending: ${FUNDING_CUSTOMER_MAX_PENDING:3}          # open requests per customer
 
 management:
   server:

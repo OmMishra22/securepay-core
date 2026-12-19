@@ -16,6 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -33,7 +34,7 @@ class FundingServiceTest {
         requests = mock(FundingRequestRepository.class);
         users = mock(UserRepository.class);
         balances = mock(BalanceService.class);
-        service = new FundingService(requests, users, balances, new BigDecimal("1000.00"), 24);
+        service = new FundingService(requests, users, balances, new BigDecimal("1000.00"), 24, new BigDecimal("500.00"), 2);
         when(users.findById(5L)).thenReturn(Optional.of(new User("Asha", "a@x.io", "1")));
         when(requests.save(any())).thenAnswer(i -> withId(i.getArgument(0), 9L));
     }
@@ -119,5 +120,33 @@ class FundingServiceTest {
         stored(FundingStatus.PENDING, "u1");
         assertThrows(ConflictException.class, () -> service.complete(9L));
         assertThrows(ValidationException.class, () -> service.reject(9L, "u2", "fatima", " "));
+    }
+
+    @Test
+    void aCustomerRequestIsPendingMovesNoMoneyAndIsFiledForTheirOwnAccount() {
+        when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(0L);
+        var v = service.requestOwn(5L, "u5", "asha", new BigDecimal("250.00"), " rent ");
+        assertEquals("PENDING", v.status());
+        verify(requests).save(argThat(f -> f.getCustomerId().equals(5L) && f.getMakerId().equals("u5")));
+        verifyNoInteractions(balances);
+    }
+
+    @Test
+    void customerLimitsAreEnforcedBeforeAnythingIsSaved() {
+        when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(2L);
+        assertThrows(ValidationException.class, () -> service.requestOwn(5L, "u5", "asha", new BigDecimal("500.01"), "r"));
+        assertThrows(ConflictException.class, () -> service.requestOwn(5L, "u5", "asha", BigDecimal.TEN, "r"));
+        when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(0L);
+        assertThrows(ValidationException.class, () -> service.requestOwn(5L, "u5", "asha", null, "r"));
+        verify(requests, never()).save(any());
+    }
+
+    @Test
+    void aCustomerOnlyEverListsTheirOwnRequests() {
+        FundingRequest own = stored(FundingStatus.PENDING, "u5");
+        when(requests.findByCustomerIdOrderByIdDesc(eq(5L), any())).thenReturn(List.of(own));
+        var rows = service.listOwn(5L, 20);
+        assertEquals(1, rows.size());
+        verify(requests, never()).findAllByOrderByIdDesc(any());
     }
 }

@@ -298,3 +298,12 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Latency report (15m, load test): trivial ledger calls cost ~240 ms mean (`GET /ledger/accounts/{id}`, `POST /ledger/accounts`), login 81 ms -> per-call BCrypt on the HTTP Basic machine credential confirmed as the dominant fixed cost. Before: spread p50 3183 ms / p99 8924 ms, 4.77/s; hot account 7.05/s.
 - Change: `MachineSecretEncoder` (SHA-256 + constant-time compare) replaces BCrypt for the generated high-entropy ledger credential only. Human passwords unchanged (BCrypt in auth-service).
 - Tests: `MachineSecretEncoderTest` added; CI is the verification (sandbox cannot build Java). Re-run load test + latency report to measure gain.
+
+## 9.11 measured (owner, after rebuild) · Phase 10.1 — Customer funding requests (branch `transformation/phase-10-1-customer-funding`) — NOT YET VERIFIED
+- Measured gain from 9.11: ledger GET/POST accounts 240 ms -> 15-19 ms; spread p50 3183 -> 576 ms (p99 8924 -> 5705); hot account 7.05 -> 28.6/s; all invariants passed. Remaining tail p95 ~5 s, one 30 s max, 2 dropped connections retried (cause still undiagnosed; logs needed).
+- Owner decisions: leave git history and Claude authorship as is (no rewrite); no co-author trailers on new commits.
+- Phase 10 plan: 10.1 customers can request funds for their own account (this unit); 10.2 notifications: funding and security events through the outbox, in-app inbox plus SMTP email (off by default) with a local mail catcher.
+- 10.1 change: permission `FUNDING_REQUEST_OWN` for CUSTOMER (auth V8). `POST/GET /users/me/funding-requests`: customer id comes from the token (`cid`), never the body; per-request cap `securepay.funding.customer-max-amount` (100000.00) and open-request cap `customer-max-pending` (3). Existing maker-checker unchanged: staff with FUNDING_APPROVE decide, credit posts once via ledger reference. Customer view hides staff names. Frontend page **Add money** (`/add-money`).
+- Tests written: FundingServiceTest (+3), FundingSecurityTest (+3), frontend `addmoney.test.tsx` (3), e2e test (customer request, isolation, cannot approve, rejected credits nothing). Frontend: tsc clean, vitest 71/71 in the sandbox. Java NOT compiled here; CI is the check.
+- Existing customers must sign in again to receive the new permission.
+- Pending: 10.2 notifications. Known: pending cap is a soft limit (count then insert, no lock).

@@ -75,4 +75,39 @@ class FundingSecurityTest {
         }
         verifyNoInteractions(funding);
     }
+
+    private static RequestPostProcessor customer(Object cid, String... permissions) {
+        return jwt().jwt(j -> { j.subject("u5").claim("username", "asha"); if (cid != null) j.claim("cid", cid); })
+                .authorities(Arrays.stream(permissions).map(SimpleGrantedAuthority::new).toArray(GrantedAuthority[]::new));
+    }
+
+    private static final String OWN_BODY = "{\"amount\":250.00,\"reason\":\"rent\",\"customerId\":999}";
+
+    @Test
+    void aCustomerFilesForTheirOwnAccountOnlyEvenIfTheBodyNamesAnotherCustomer() throws Exception {
+        mvc.perform(post("/users/me/funding-requests").with(customer(5, "FUNDING_REQUEST_OWN")).contentType(MediaType.APPLICATION_JSON).content(OWN_BODY))
+                .andExpect(status().isAccepted());
+        verify(funding).requestOwn(eq(5L), eq("u5"), eq("asha"), any(), eq("rent"));
+        mvc.perform(get("/users/me/funding-requests").with(customer(5, "FUNDING_REQUEST_OWN"))).andExpect(status().isOk());
+        verify(funding).listOwn(eq(5L), anyInt());
+    }
+
+    @Test
+    void ownFundingNeedsThePermissionAndABankingProfile() throws Exception {
+        mvc.perform(post("/users/me/funding-requests").contentType(MediaType.APPLICATION_JSON).content(OWN_BODY)).andExpect(status().isUnauthorized());
+        for (String perm : new String[]{"ACCOUNT_READ_OWN", "FUNDING_REQUEST", "FUNDING_APPROVE"}) {
+            mvc.perform(post("/users/me/funding-requests").with(customer(5, perm)).contentType(MediaType.APPLICATION_JSON).content(OWN_BODY)).andExpect(status().isForbidden());
+            mvc.perform(get("/users/me/funding-requests").with(customer(5, perm))).andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/users/me/funding-requests").with(customer(null, "FUNDING_REQUEST_OWN")).contentType(MediaType.APPLICATION_JSON).content(OWN_BODY)).andExpect(status().isForbidden());
+        verifyNoInteractions(funding);
+    }
+
+    @Test
+    void aCustomerCannotUseTheStaffEndpoints() throws Exception {
+        mvc.perform(post("/users/funding-requests").with(customer(5, "FUNDING_REQUEST_OWN")).contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isForbidden());
+        mvc.perform(post("/users/funding-requests/1/approve").with(customer(5, "FUNDING_REQUEST_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(get("/users/funding-requests").with(customer(5, "FUNDING_REQUEST_OWN"))).andExpect(status().isForbidden());
+        verifyNoInteractions(funding);
+    }
 }
