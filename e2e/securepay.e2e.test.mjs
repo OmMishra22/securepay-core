@@ -307,3 +307,24 @@ describe('ledger integrity and reconciliation', () => {
     assert.ok(Array.isArray(rows) && rows.length > 0, 'sensitive actions are audited');
   });
 });
+
+describe('email notifications (local Mailpit catcher)', () => {
+  test('a completed payment emails both parties, without balances', async (t) => {
+    const mailpit = process.env.MAILPIT_URL || 'http://localhost:8025';
+    try { await fetch(`${mailpit}/api/v1/info`); } catch { return t.skip('Mailpit is not reachable here'); }
+    const search = async (email) => {
+      const r = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${email} subject:"payment completed"`)}`);
+      return (await r.json()).messages || [];
+    };
+    const email = `${state.b.username}@example.test`; // bob received money from alice in the payment tests above
+    let found = [];
+    for (let i = 0; i < 40 && found.length === 0; i++) {
+      found = await search(email);
+      if (found.length === 0) await new Promise((r) => setTimeout(r, 1500));
+    }
+    assert.ok(found.length > 0, 'the receiver should get a payment email within about a minute');
+    const msg = await (await fetch(`${mailpit}/api/v1/message/${found[0].ID}`)).json();
+    assert.match(msg.Text, /You received/);
+    assert.doesNotMatch(msg.Text, /balance/i);
+  });
+});

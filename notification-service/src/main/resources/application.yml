@@ -27,7 +27,27 @@ spring:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
 
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      "[mail.smtp.auth]": ${SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
+
 notification:
+  email:
+    enabled: ${NOTIFICATION_EMAIL_ENABLED:false}     # off unless configured; nothing is mailed by accident
+    from: ${NOTIFICATION_EMAIL_FROM:noreply@securepay.local}
+    app-url: ${NOTIFICATION_APP_URL:http://localhost:3000}
+    user-service-url: ${USER_SERVICE_URL:http://user-service:8080}
+    max-attempts: 8
+    base-delay-seconds: 30
+    poll-interval-ms: 5000
   consumer:
     enabled: true
     topic: payments.events
@@ -35,6 +55,9 @@ notification:
     max-retries: 3
 
 management:
+  health:
+    mail:
+      enabled: false        # a mail outage must not mark the service unhealthy; failures are retried and recorded
   server:
     port: ${MANAGEMENT_PORT:8081}   # separate port: not routed by the gateway, not published to the host
   endpoints:

@@ -25,11 +25,14 @@ public class PaymentEventHandler {
     private final ProcessedEventRepository processed;
     private final NotificationRepository notifications;
     private final ObjectMapper json;
+    private final boolean emailEnabled;
 
-    public PaymentEventHandler(ProcessedEventRepository processed, NotificationRepository notifications, ObjectMapper json) {
+    public PaymentEventHandler(ProcessedEventRepository processed, NotificationRepository notifications, ObjectMapper json,
+                               @org.springframework.beans.factory.annotation.Value("${notification.email.enabled:false}") boolean emailEnabled) {
         this.processed = processed;
         this.notifications = notifications;
         this.json = json;
+        this.emailEnabled = emailEnabled;
     }
 
     /** @return true if the event was applied, false if it was a duplicate or of a type with no notification. */
@@ -64,7 +67,9 @@ public class PaymentEventHandler {
 
     private void add(PaymentEvent e, Long userId, String message) {
         if (userId != null) {
-            notifications.save(new NotificationEvent(userId, message, e.eventId(), e.type(), e.transactionId()));
+            NotificationEvent n = new NotificationEvent(userId, message, e.eventId(), e.type(), e.transactionId());
+            if (emailEnabled) n.requestEmail();
+            notifications.save(n);
         }
     }
 

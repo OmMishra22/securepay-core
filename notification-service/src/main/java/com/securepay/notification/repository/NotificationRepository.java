@@ -11,4 +11,6 @@ public interface NotificationRepository extends JpaRepository<NotificationEvent,
     List<NotificationEvent> findTop100ByUserIdOrderByCreatedAtDescIdDesc(Long userId);
 
     long countByEventId(String eventId);
+
+    List<NotificationEvent> findTop20ByEmailStatusAndEmailNextAttemptAtLessThanEqualOrderByIdAsc(String emailStatus, java.time.Instant now);
 }

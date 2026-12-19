@@ -255,6 +255,17 @@ services:
       MYSQL_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?run build-and-run to generate .env}
       MYSQL_DATABASE: notificationdb
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      # Email: on here because SMTP_HOST defaults to the local Mailpit catcher, which delivers nowhere. To send real
+      # mail, point SMTP_* at your provider in .env. The application itself defaults to off.
+      NOTIFICATION_EMAIL_ENABLED: ${NOTIFICATION_EMAIL_ENABLED:-true}
+      NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-noreply@securepay.local}
+      NOTIFICATION_APP_URL: ${NOTIFICATION_APP_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      USER_SERVICE_URL: http://user-service:8080
+      INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
     depends_on:
       kafka:
         condition: service_healthy
@@ -275,6 +286,29 @@ services:
       timeout: 5s
       retries: 18
       start_period: 40s
+
+  # Local mail catcher: accepts mail on SMTP 1025 and shows it at http://localhost:8025. Nothing is delivered outside.
+  mailpit:
+    image: axllent/mailpit:v1.21.8
+    container_name: securepay-mailpit
+    ports:
+      - "127.0.0.1:8025:8025"   # web UI, loopback only (it has no login)
+    volumes:
+      - mailpit-data:/data
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 500
+    networks:
+      - public
+      - internal
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
 
   frontend:
     build: ./frontend
@@ -354,6 +388,7 @@ services:
       start_period: 20s
 
 volumes:
+  mailpit-data:
   kafka-data:
   mysql-data:
   prometheus-data:

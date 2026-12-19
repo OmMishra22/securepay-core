@@ -134,6 +134,7 @@ function Start-Stack([bool]$noCache) {
     Write-Host 'SecurePay Core is running.' -ForegroundColor Green
     if ($useHttps) { Write-Host '  Web app : https://localhost:3443  (self-signed certificate: the browser warns once; choose Advanced, then Continue)' } else { Write-Host '  Web app : http://localhost:3000' }
     Write-Host '  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)'
+    Write-Host '  Mail    : http://localhost:8025  (Mailpit: every email the platform sends lands here, nothing is delivered outside)'
     Write-Host "  Admin   : $($cfg['AUTH_BOOTSTRAP_ADMIN_USERNAME'])  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)"
     Write-Host '  Stop    : stop-all.bat  (keeps your data)    Reset: reset-environment.bat  (deletes ALL data)'
 }

@@ -73,7 +73,7 @@ start() {
   step "Checking the gateway"
   if command -v curl >/dev/null 2>&1; then curl -fsS --max-time 10 http://localhost:3000/healthz >/dev/null || { show_failure; fail "Services are healthy but http://localhost:3000 did not answer."; }; fi
   URL="http://localhost:3000"; [ "$USE_HTTPS" = "yes" ] && URL="https://localhost:3443  (self-signed certificate: the browser warns once; choose Advanced, then Continue)"
-  printf '\nSecurePay Core is running.\n  Web app : %s\n  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)\n  Admin   : %s  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)\n  Stop    : ./stop-all.sh  (keeps your data)    Reset: ./reset-environment.sh  (deletes ALL data)\n' "$URL" "$(get AUTH_BOOTSTRAP_ADMIN_USERNAME)"
+  printf '\nSecurePay Core is running.\n  Web app : %s\n  Monitor : http://localhost:3001  (Grafana, user admin, password is GRAFANA_ADMIN_PASSWORD in .env)\n  Mail    : http://localhost:8025  (Mailpit: every email the platform sends lands here, nothing is delivered outside)\n  Admin   : %s  (password is AUTH_BOOTSTRAP_ADMIN_PASSWORD in .env; you must change it at first sign-in)\n  Stop    : ./stop-all.sh  (keeps your data)    Reset: ./reset-environment.sh  (deletes ALL data)\n' "$URL" "$(get AUTH_BOOTSTRAP_ADMIN_USERNAME)"
 }
 
 case "$CMD" in
