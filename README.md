@@ -17,7 +17,7 @@ or assessed against PCI DSS or any banking standard.
 | Customer banking | Balance, send money (payee check, review, confirmation), statement, payment status |
 | Payments | Saga orchestration, idempotency keys, compensating reversals, an explicit "unknown outcome" state instead of guessing on timeouts, clear refusal reasons shown to the customer |
 | Ledger | Double-entry journals, immutable entries (database triggers), no deletes, reversals as new entries |
-| Funding | Accounts are credited only through a reviewed funding request: one person requests, a different person approves |
+| Funding | Accounts are credited only through a reviewed funding request. Staff or the customer (for their own account) can request; a different staff approver decides |
 | Configuration | Parameters (limits, switches) kept in a database with history; changes go through maker-checker |
 | Events | Transactional outbox publishing to Kafka |
 | Reconciliation | Ledger integrity checks and payments-versus-ledger checks, with findings |
@@ -96,6 +96,7 @@ pass `-Http` / `--http`. For a real domain, mount your own certificate (see `doc
 | CUSTOMER | Own balance, payments, statement |
 | ADMIN | Users, roles, audit; reads configuration, proposes parameter changes |
 | OPERATOR | Payment investigation, reversal requests, funding requests, reconciliation runs |
+| CUSTOMER | Own accounts and payments, and can request money for their own account (**Add money**) |
 | FINANCE_APPROVER | Approves funding, reversals and configuration changes requested by others |
 | AUDITOR | Read-only: audit trail, any account's ledger, reconciliation results |
 

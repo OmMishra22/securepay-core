@@ -208,6 +208,26 @@ describe('funding is maker-checker and the only way to credit an account', () =>
     assert.ok(again.status >= 400, `second approval must be refused, got ${again.status}`);
     assert.equal(await balance(state.a), 100000);
   });
+
+  test('a customer can ask for money, sees only their own requests, and nothing is credited until staff decide', async () => {
+    const before = await balance(state.b);
+    // The account comes from the token: a customer id in the body is ignored, so nobody can file for someone else.
+    const ask = await http('POST', '/users/me/funding-requests', { token: state.b.token, body: { amount: 75, reason: 'E2E customer request', customerId: state.a.cid } });
+    assert.equal(ask.status, 202, `customer request: ${ask.status} ${ask.text}`);
+    assert.equal(ask.body.status, 'PENDING');
+    assert.equal(await balance(state.b), before, 'a request alone credits nothing');
+    assert.equal(await balance(state.a), 100000, 'another customer is untouched');
+
+    const mine = await http('GET', '/users/me/funding-requests', { token: state.b.token });
+    assert.ok(mine.body.some((r) => r.id === ask.body.id), 'the customer sees their request');
+    const theirs = await http('GET', '/users/me/funding-requests', { token: state.a.token });
+    assert.ok(!theirs.body.some((r) => r.id === ask.body.id), 'another customer does not see it');
+
+    assert.equal((await http('POST', `/users/funding-requests/${ask.body.id}/approve`, { token: state.b.token, body: {} })).status, 403, 'a customer cannot approve');
+    const rej = await http('POST', `/users/funding-requests/${ask.body.id}/reject`, { token: state.approver.token, body: { note: 'e2e cleanup' } });
+    assert.ok(rej.status < 300, `reject: ${rej.status} ${rej.text}`);
+    assert.equal(await balance(state.b), before, 'a rejected request credits nothing');
+  });
 });
 
 describe('payments: idempotency, refusals and concurrency', () => {

@@ -6,6 +6,7 @@ import { Activity } from './pages/Activity';
 import { Approvals } from './pages/Approvals';
 import { Audit } from './pages/Audit';
 import { Configuration } from './pages/Configuration';
+import { AddMoney } from './pages/AddMoney';
 import { Funding } from './pages/Funding';
 import { Payments } from './pages/Payments';
 import { Reconciliation } from './pages/Reconciliation';
@@ -25,6 +26,7 @@ export function AppRoutes() {
         <Route element={<Shell />}>
           <Route index element={<Overview />} />
           <Route path="send" element={<Send />} />
+          <Route path="add-money" element={<AddMoney />} />
           <Route path="activity" element={<Activity />} />
           <Route path="ops/payments" element={<Payments />} />
           <Route path="ops/funding" element={<Funding />} />

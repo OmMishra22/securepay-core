@@ -5,6 +5,7 @@ import com.securepay.user.exception.ForbiddenOperationException;
 import com.securepay.user.exception.ResourceNotFoundException;
 import com.securepay.user.exception.ServiceUnavailableException;
 import com.securepay.user.exception.ValidationException;
+import com.securepay.user.model.CustomerFundingView;
 import com.securepay.user.model.FundingRequest;
 import com.securepay.user.model.FundingStatus;
 import com.securepay.user.model.FundingView;
@@ -36,15 +37,21 @@ public class FundingService {
     private final BalanceService balances;
     private final BigDecimal maxAmount;
     private final Duration expiry;
+    private final BigDecimal customerMaxAmount;
+    private final int customerMaxPending;
 
     public FundingService(FundingRequestRepository requests, UserRepository users, BalanceService balances,
                           @Value("${securepay.funding.max-amount:1000000.00}") BigDecimal maxAmount,
-                          @Value("${securepay.funding.expiry-hours:24}") long expiryHours) {
+                          @Value("${securepay.funding.expiry-hours:24}") long expiryHours,
+                          @Value("${securepay.funding.customer-max-amount:100000.00}") BigDecimal customerMaxAmount,
+                          @Value("${securepay.funding.customer-max-pending:3}") int customerMaxPending) {
         this.requests = requests;
         this.users = users;
         this.balances = balances;
         this.maxAmount = maxAmount;
         this.expiry = Duration.ofHours(expiryHours);
+        this.customerMaxAmount = customerMaxAmount;
+        this.customerMaxPending = customerMaxPending;
     }
 
     public FundingView request(Long customerId, BigDecimal amount, String reason, String makerId, String makerName) {
@@ -56,6 +63,29 @@ public class FundingService {
         FundingRequest saved = requests.save(new FundingRequest(customerId, amount, reason.trim(), makerId, makerName, Instant.now().plus(expiry)));
         log.info("Funding requested id={} customer={} amount={} maker={}", saved.getId(), customerId, amount, makerName);
         return FundingView.of(saved, customer.getName());
+    }
+
+    /**
+     * A customer asks for money to be added to their own account. The customer id comes from the caller's token, never
+     * from the request, so nobody can file for someone else. This only proposes: a staff approver must still decide it
+     * (the maker is the customer, so the maker-checker rule is unchanged), and the credit is posted exactly once.
+     * The pending cap is an abuse limit, not a financial invariant, so a rare race that lets one extra through is harmless.
+     */
+    public CustomerFundingView requestOwn(Long customerId, String makerId, String makerName, BigDecimal amount, String reason) {
+        if (amount != null && amount.compareTo(customerMaxAmount) > 0) {
+            throw new ValidationException("A single request can be for at most " + customerMaxAmount.toPlainString());
+        }
+        requests.expireOverdue(Instant.now());
+        if (requests.countByCustomerIdAndStatus(customerId, FundingStatus.PENDING) >= customerMaxPending) {
+            throw new ConflictException("You already have " + customerMaxPending + " requests waiting for approval. Wait for a decision before filing another.");
+        }
+        return CustomerFundingView.from(request(customerId, amount, reason, makerId, makerName));
+    }
+
+    public List<CustomerFundingView> listOwn(Long customerId, int size) {
+        requests.expireOverdue(Instant.now());
+        PageRequest page = PageRequest.of(0, Math.min(Math.max(size, 1), 100));
+        return requests.findByCustomerIdOrderByIdDesc(customerId, page).stream().map(CustomerFundingView::of).toList();
     }
 
     /** Checker step: win the decision atomically, then post the credit. */
