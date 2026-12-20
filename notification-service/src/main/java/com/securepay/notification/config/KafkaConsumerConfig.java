@@ -26,6 +26,11 @@ public class KafkaConsumerConfig {
     }
 
     @Bean
+    public NewTopic accountEventsDeadLetterTopic(@Value("${notification.consumer.account-topic}") String topic) {
+        return TopicBuilder.name(topic + ".DLT").partitions(1).replicas(1).build();
+    }
+
+    @Bean
     public CommonErrorHandler kafkaErrorHandler(KafkaOperations<Object, Object> template,
                                                 @Value("${notification.consumer.retry-interval-ms}") long intervalMs,
                                                 @Value("${notification.consumer.max-retries}") long maxRetries) {

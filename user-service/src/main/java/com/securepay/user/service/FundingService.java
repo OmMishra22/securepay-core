@@ -39,12 +39,15 @@ public class FundingService {
     private final Duration expiry;
     private final BigDecimal customerMaxAmount;
     private final int customerMaxPending;
+    private final AccountEvents events;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
 
     public FundingService(FundingRequestRepository requests, UserRepository users, BalanceService balances,
                           @Value("${securepay.funding.max-amount:1000000.00}") BigDecimal maxAmount,
                           @Value("${securepay.funding.expiry-hours:24}") long expiryHours,
                           @Value("${securepay.funding.customer-max-amount:100000.00}") BigDecimal customerMaxAmount,
-                          @Value("${securepay.funding.customer-max-pending:3}") int customerMaxPending) {
+                          @Value("${securepay.funding.customer-max-pending:3}") int customerMaxPending,
+                          AccountEvents events, org.springframework.transaction.support.TransactionTemplate tx) {
         this.requests = requests;
         this.users = users;
         this.balances = balances;
@@ -52,6 +55,8 @@ public class FundingService {
         this.expiry = Duration.ofHours(expiryHours);
         this.customerMaxAmount = customerMaxAmount;
         this.customerMaxPending = customerMaxPending;
+        this.events = events;
+        this.tx = tx;
     }
 
     public FundingView request(Long customerId, BigDecimal amount, String reason, String makerId, String makerName) {
@@ -79,7 +84,12 @@ public class FundingService {
         if (requests.countByCustomerIdAndStatus(customerId, FundingStatus.PENDING) >= customerMaxPending) {
             throw new ConflictException("You already have " + customerMaxPending + " requests waiting for approval. Wait for a decision before filing another.");
         }
-        return CustomerFundingView.from(request(customerId, amount, reason, makerId, makerName));
+        // the request and its event commit together or not at all
+        return tx.execute(status -> {
+            FundingView filed = request(customerId, amount, reason, makerId, makerName);
+            events.recordFunding("FUNDING_REQUESTED", filed.id(), customerId, filed.amount(), null);
+            return CustomerFundingView.from(filed);
+        });
     }
 
     public List<CustomerFundingView> listOwn(Long customerId, int size) {
@@ -90,7 +100,7 @@ public class FundingService {
 
     /** Checker step: win the decision atomically, then post the credit. */
     public FundingView approve(Long id, String checkerId, String checkerName, String note) {
-        decide(id, FundingStatus.APPROVED, checkerId, checkerName, note);
+        decide(id, FundingStatus.APPROVED, checkerId, checkerName, note, null);
         log.info("Funding approved id={} checker={}", id, checkerName);
         return post(id);
     }
@@ -107,7 +117,8 @@ public class FundingService {
 
     public FundingView reject(Long id, String checkerId, String checkerName, String note) {
         if (note == null || note.isBlank()) throw new ValidationException("A note is required when rejecting");
-        decide(id, FundingStatus.REJECTED, checkerId, checkerName, note);
+        decide(id, FundingStatus.REJECTED, checkerId, checkerName, note,
+                f -> events.recordFunding("FUNDING_REJECTED", id, f.getCustomerId(), f.getAmount(), note.trim()));
         log.info("Funding rejected id={} checker={}", id, checkerName);
         return view(get(id));
     }
@@ -128,14 +139,26 @@ public class FundingService {
             throw new ServiceUnavailableException("Funding request " + id + " is approved, but the credit is not confirmed yet. "
                     + "Use Complete to retry; it is safe to repeat and can never credit twice.");
         }
-        requests.markPosted(id, Instant.now());
+        // "credited" is recorded once, by whichever call wins the APPROVED -> POSTED update, in the same transaction
+        tx.executeWithoutResult(status -> {
+            if (requests.markPosted(id, Instant.now()) == 1) {
+                events.recordFunding("FUNDING_CREDITED", id, f.getCustomerId(), f.getAmount(), null);
+            }
+        });
         log.info("Funding posted id={} customer={} amount={}", id, f.getCustomerId(), f.getAmount());
         return view(get(id));
     }
 
-    private void decide(Long id, FundingStatus outcome, String checkerId, String checkerName, String note) {
-        int won = requests.decide(id, outcome, checkerId, checkerName, note == null ? null : note.trim(), Instant.now());
-        if (won == 1) return;
+    private void decide(Long id, FundingStatus outcome, String checkerId, String checkerName, String note,
+                        java.util.function.Consumer<FundingRequest> onWon) {
+        // The winning update and its event commit together. A lost decision is handled outside the transaction so
+        // that marking an overdue request EXPIRED is not rolled back with it.
+        boolean won = Boolean.TRUE.equals(tx.execute(status -> {
+            if (requests.decide(id, outcome, checkerId, checkerName, note == null ? null : note.trim(), Instant.now()) != 1) return false;
+            if (onWon != null) onWon.accept(get(id));
+            return true;
+        }));
+        if (won) return;
         FundingRequest current = get(id);
         if (current.getStatus() == FundingStatus.PENDING && current.getMakerId().equals(checkerId)) {
             throw new ForbiddenOperationException("You filed this request, so someone else must decide it (maker-checker)");
