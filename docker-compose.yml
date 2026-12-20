@@ -53,7 +53,10 @@ services:
       LEDGER_URL: http://ledger-service:8080
       LEDGER_USER: ${LEDGER_USER:?set in .env}
       LEDGER_PASSWORD: ${LEDGER_PASSWORD:?set in .env}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
     depends_on:
+      kafka:
+        condition: service_healthy
       mysql:
         condition: service_healthy
       db-init:

@@ -51,6 +51,7 @@ notification:
   consumer:
     enabled: true
     topic: payments.events
+    account-topic: account.events
     retry-interval-ms: 1000
     max-retries: 3
 

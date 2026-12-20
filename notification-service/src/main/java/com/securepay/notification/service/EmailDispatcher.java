@@ -87,6 +87,9 @@ public class EmailDispatcher {
             case "PAYMENT_FAILED" -> "SecurePay: payment not completed";
             case "PAYMENT_REVERSED" -> "SecurePay: payment reversed";
             case "PAYMENT_NEEDS_REVIEW" -> "SecurePay: payment under review";
+            case "FUNDING_REQUESTED" -> "SecurePay: money request received";
+            case "FUNDING_CREDITED" -> "SecurePay: money added to your account";
+            case "FUNDING_REJECTED" -> "SecurePay: money request not approved";
             default -> "SecurePay: account update";
         };
     }

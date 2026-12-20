@@ -28,13 +28,16 @@ class FundingServiceTest {
     private UserRepository users;
     private BalanceService balances;
     private FundingService service;
+    private AccountEvents events;
 
     @BeforeEach
     void setUp() {
         requests = mock(FundingRequestRepository.class);
         users = mock(UserRepository.class);
         balances = mock(BalanceService.class);
-        service = new FundingService(requests, users, balances, new BigDecimal("1000.00"), 24, new BigDecimal("500.00"), 2);
+        events = mock(AccountEvents.class);
+        service = new FundingService(requests, users, balances, new BigDecimal("1000.00"), 24, new BigDecimal("500.00"), 2, events,
+                new org.springframework.transaction.support.TransactionTemplate(mock(org.springframework.transaction.PlatformTransactionManager.class)));
         when(users.findById(5L)).thenReturn(Optional.of(new User("Asha", "a@x.io", "1")));
         when(requests.save(any())).thenAnswer(i -> withId(i.getArgument(0), 9L));
     }
@@ -148,5 +151,34 @@ class FundingServiceTest {
         var rows = service.listOwn(5L, 20);
         assertEquals(1, rows.size());
         verify(requests, never()).findAllByOrderByIdDesc(any());
+    }
+
+    @Test
+    void creditedIsRecordedOnlyByTheCallThatWinsTheUpdate() {
+        stored(FundingStatus.APPROVED, "u1");
+        when(requests.markPosted(eq(9L), any(Instant.class))).thenReturn(1, 0);
+        service.complete(9L);
+        service.complete(9L); // a retry that loses the update must not emit a second event
+        verify(events, times(1)).recordFunding(eq("FUNDING_CREDITED"), eq(9L), eq(5L), any(), isNull());
+    }
+
+    @Test
+    void aRejectionRecordsItsEventAndALostDecisionRecordsNone() {
+        when(requests.decide(eq(9L), eq(FundingStatus.REJECTED), any(), any(), any(), any(Instant.class))).thenReturn(1);
+        stored(FundingStatus.REJECTED, "u1");
+        service.reject(9L, "u2", "fatima", " not allowed ");
+        verify(events).recordFunding("FUNDING_REJECTED", 9L, 5L, new BigDecimal("250.00"), "not allowed");
+        clearInvocations(events);
+        when(requests.decide(anyLong(), any(), any(), any(), any(), any())).thenReturn(0);
+        stored(FundingStatus.POSTED, "u1");
+        assertThrows(ConflictException.class, () -> service.reject(9L, "u2", "fatima", "x"));
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aCustomerRequestRecordsItsEventInTheSameStep() {
+        when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(0L);
+        service.requestOwn(5L, "u5", "asha", new BigDecimal("250.00"), "rent");
+        verify(events).recordFunding("FUNDING_REQUESTED", 9L, 5L, new BigDecimal("250.00"), null);
     }
 }

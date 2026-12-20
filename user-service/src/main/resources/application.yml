@@ -14,6 +14,24 @@ spring:
       hibernate:
         format_sql: true
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 30000
+
+# Transactional outbox for account events (funding): written in the same transaction as the state change, relayed to Kafka.
+outbox:
+  enabled: ${OUTBOX_ENABLED:true}
+  topic: account.events
+  interval-ms: 1000
+  partitions: 3
+  replicas: 1
+
 securepay:
   funding:
     max-amount: ${FUNDING_MAX_AMOUNT:1000000.00}

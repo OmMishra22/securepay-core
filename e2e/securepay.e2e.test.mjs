@@ -327,4 +327,19 @@ describe('email notifications (local Mailpit catcher)', () => {
     assert.match(msg.Text, /You received/);
     assert.doesNotMatch(msg.Text, /balance/i);
   });
+
+  test('funding decisions reach the customer by email too', async (t) => {
+    const mailpit = process.env.MAILPIT_URL || 'http://localhost:8025';
+    try { await fetch(`${mailpit}/api/v1/info`); } catch { return t.skip('Mailpit is not reachable here'); }
+    const email = `${state.b.username}@example.test`; // bob filed a request and it was rejected in the funding tests above
+    for (const subject of ['money request received', 'money request not approved']) {
+      let found = [];
+      for (let i = 0; i < 40 && found.length === 0; i++) {
+        const r = await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${email} subject:"${subject}"`)}`);
+        found = (await r.json()).messages || [];
+        if (found.length === 0) await new Promise((res) => setTimeout(res, 1500));
+      }
+      assert.ok(found.length > 0, `expected an email "${subject}"`);
+    }
+  });
 });
