@@ -44,7 +44,7 @@ notification:
     enabled: ${NOTIFICATION_EMAIL_ENABLED:false}     # off unless configured; nothing is mailed by accident
     from: ${NOTIFICATION_EMAIL_FROM:noreply@securepay.local}
     app-url: ${NOTIFICATION_APP_URL:http://localhost:3000}
-    user-service-url: ${USER_SERVICE_URL:http://user-service:8080}
+    auth-service-url: ${AUTH_SERVICE_URL:http://auth-service:8080}
     max-attempts: 8
     base-delay-seconds: 30
     poll-interval-ms: 5000

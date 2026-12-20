@@ -19,5 +19,6 @@ public class ApiException extends RuntimeException {
     public static ApiException unauthorized(String code, String msg) { return new ApiException(HttpStatus.UNAUTHORIZED, code, msg); }
     public static ApiException forbidden(String code, String msg) { return new ApiException(HttpStatus.FORBIDDEN, code, msg); }
     public static ApiException notFound(String msg) { return new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", msg); }
+    public static ApiException tooManyRequests(String code, String msg) { return new ApiException(HttpStatus.TOO_MANY_REQUESTS, code, msg); }
     public static ApiException conflict(String code, String msg) { return new ApiException(HttpStatus.CONFLICT, code, msg); }
 }

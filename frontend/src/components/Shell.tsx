@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { NAV } from '../nav';
+import { VerifyEmailBanner } from './VerifyEmailBanner';
 
 export function Brand() {
   return (
@@ -45,6 +46,7 @@ export function Shell() {
       </header>
       <main id="main" className="sheet" tabIndex={-1}>
         {restricted && <p className="notice" role="status">Choose a new password to unlock the rest of your account.</p>}
+        <VerifyEmailBanner />
         <Outlet />
       </main>
       <footer className="assurance">

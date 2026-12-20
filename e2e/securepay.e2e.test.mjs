@@ -67,13 +67,40 @@ async function settle(read, { timeoutMs = 30000 } = {}) {
   return last;
 }
 
-async function registerCustomer(label) {
+const MAILPIT = process.env.MAILPIT_URL || 'http://localhost:8025';
+async function mailpitUp() { try { return (await fetch(`${MAILPIT}/api/v1/info`)).ok; } catch { return false; } }
+async function mailsTo(email, subject) {
+  const r = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:${email} subject:"${subject}"`)}`);
+  return (await r.json()).messages || [];
+}
+async function waitForMail(email, subject, tries = 40) {
+  for (let i = 0; i < tries; i++) {
+    const found = await mailsTo(email, subject);
+    if (found.length) return found[0];
+    await sleep(1500);
+  }
+  return null;
+}
+// Notification email only goes to confirmed addresses, so follow the link in the confirmation email like a person would.
+async function confirmEmail(username) {
+  const mail = await waitForMail(`${username}@example.test`, 'confirm your email address');
+  assert.ok(mail, 'a confirmation email should arrive');
+  const msg = await (await fetch(`${MAILPIT}/api/v1/message/${mail.ID}`)).json();
+  const token = /token=([A-Za-z0-9_-]+)/.exec(msg.Text)?.[1];
+  assert.ok(token, 'the email carries a link with a token');
+  const r = await http('POST', '/auth/verify-email', { body: { token } });
+  assert.equal(r.status, 204, `verify: ${r.status} ${r.text}`);
+  return token;
+}
+
+async function registerCustomer(label, { confirm = true } = {}) {
   const username = `e2e_${label}_${rand(6)}`;
   const password = strongPassword();
   const r = await http('POST', '/auth/register', {
     body: { username, fullName: `E2E ${label}`, email: `${username}@example.test`, phone: `9${Math.floor(Math.random() * 1e9).toString().padStart(9, '0')}`, password },
   });
   assert.ok(r.status === 200 || r.status === 201, `register ${label}: ${r.status} ${r.text}`);
+  if (confirm && (await mailpitUp())) await confirmEmail(username);
   const s = await signIn(username, password);
   return { username, password: s.password, token: s.token, cid: r.body.customerId };
 }
@@ -341,5 +368,22 @@ describe('email notifications (local Mailpit catcher)', () => {
       }
       assert.ok(found.length > 0, `expected an email "${subject}"`);
     }
+  });
+
+  test('an address nobody confirmed never receives account mail, and a confirmation link works once', async (t) => {
+    if (!(await mailpitUp())) return t.skip('Mailpit is not reachable here');
+    // someone signs up with an address that is not theirs and never clicks the link
+    const stranger = await registerCustomer('stranger', { confirm: false });
+    assert.equal((await http('GET', '/auth/me', { token: stranger.token })).body.emailVerified, false);
+    const ask = await http('POST', '/users/me/funding-requests', { token: stranger.token, body: { amount: 10, reason: 'E2E unverified' } });
+    assert.equal(ask.status, 202, `${ask.status} ${ask.text}`);
+    // only the confirmation email may exist for that address (the control: a confirmed customer's mail does arrive, above)
+    await sleep(8000);
+    assert.equal((await mailsTo(`${stranger.username}@example.test`, 'money request received')).length, 0, 'unconfirmed addresses must not be mailed');
+    assert.ok((await mailsTo(`${stranger.username}@example.test`, 'confirm your email address')).length > 0);
+    // the link then confirms it, once
+    const token = await confirmEmail(stranger.username);
+    assert.equal((await http('POST', '/auth/verify-email', { body: { token } })).status, 400, 'a used link is refused');
+    assert.equal((await http('GET', '/auth/me', { token: stranger.token })).body.emailVerified, true);
   });
 });

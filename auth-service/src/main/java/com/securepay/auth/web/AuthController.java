@@ -23,11 +23,17 @@ public class AuthController {
     private final AuthService auth;
     private final JwtKeys keys;
     private final RefreshCookie refreshCookie;
+    private final com.securepay.auth.service.EmailVerificationService verification;
+    private final com.securepay.auth.repository.AuthUserRepository userRepository;
 
-    public AuthController(AuthService auth, JwtKeys keys, RefreshCookie refreshCookie) {
+    public AuthController(AuthService auth, JwtKeys keys, RefreshCookie refreshCookie,
+                          com.securepay.auth.service.EmailVerificationService verification,
+                          com.securepay.auth.repository.AuthUserRepository userRepository) {
         this.auth = auth;
         this.keys = keys;
         this.refreshCookie = refreshCookie;
+        this.verification = verification;
+        this.userRepository = userRepository;
     }
 
     @PostMapping("/auth/login")
@@ -67,7 +73,22 @@ public class AuthController {
     @PostMapping("/auth/register")
     @ResponseStatus(HttpStatus.CREATED)
     public UserView register(@Valid @RequestBody Requests.Register r, HttpServletRequest http) {
-        return UserView.of(auth.register(r.username(), r.email(), r.password(), r.fullName(), r.phone(), http.getRemoteAddr()));
+        var user = auth.register(r.username(), r.email(), r.password(), r.fullName(), r.phone(), http.getRemoteAddr());
+        verification.sendBestEffort(user);
+        return UserView.of(user);
+    }
+
+    /** Public: the link in the email is the credential. Always the same answer for any bad token. */
+    @PostMapping("/auth/verify-email")
+    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody Requests.VerifyEmail r, HttpServletRequest http) {
+        verification.verify(r.token(), http.getRemoteAddr());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/auth/resend-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public void resendVerification(@AuthenticationPrincipal Jwt jwt) {
+        verification.resend(Long.valueOf(jwt.getSubject()));
     }
 
     @PostMapping("/auth/change-password")
@@ -79,7 +100,8 @@ public class AuthController {
 
     @GetMapping("/auth/me")
     public Map<String, Object> me(@AuthenticationPrincipal Jwt jwt) {
-        return Map.of("userId", jwt.getSubject(), "username", jwt.getClaimAsString("username"),
+        boolean verified = userRepository.findById(Long.valueOf(jwt.getSubject())).map(com.securepay.auth.domain.AuthUser::isEmailVerified).orElse(false);
+        return Map.of("emailVerified", verified, "userId", jwt.getSubject(), "username", jwt.getClaimAsString("username"),
                 "roles", jwt.getClaimAsStringList("roles"), "permissions", jwt.getClaimAsStringList("permissions"),
                 "passwordChangeRequired", Boolean.TRUE.equals(jwt.getClaim("pwd_change_required")));
     }

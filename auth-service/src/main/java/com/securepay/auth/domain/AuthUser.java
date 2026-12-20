@@ -26,6 +26,7 @@ public class AuthUser {
     private Instant lockedUntil;
     private boolean mustChangePassword;
     private Long customerId;
+    private Instant emailVerifiedAt;
     private Instant createdAt = Instant.now();
     private Instant updatedAt = Instant.now();
 
@@ -62,6 +63,9 @@ public class AuthUser {
 
     private void touch() { this.updatedAt = Instant.now(); }
 
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
+    public boolean isEmailVerified() { return emailVerifiedAt != null; }
+    public void markEmailVerified(Instant at) { this.emailVerifiedAt = at; touch(); }
     public Long getId() { return id; }
     public String getUsername() { return username; }
     public String getEmail() { return email; }

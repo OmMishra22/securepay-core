@@ -62,7 +62,7 @@ public class EmailDispatcher {
         try {
             Optional<ContactClient.Contact> contact = contacts.find(n.getUserId());
             if (contact.isEmpty() || contact.get().email() == null || contact.get().email().isBlank()) {
-                n.emailSkipped("no email address on file");
+                n.emailSkipped("no verified email address");
             } else {
                 SimpleMailMessage m = new SimpleMailMessage();
                 m.setFrom(from);

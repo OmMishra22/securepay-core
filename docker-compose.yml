@@ -113,13 +113,21 @@ services:
       MYSQL_PASSWORD: ${AUTH_DB_PASSWORD:?run build-and-run to generate .env}
       MYSQL_DATABASE: authdb
       # No built-in admin: set these in your shell/.env to provision the first administrator (must change password at first login).
-      USER_SERVICE_URL: http://user-service:8080
+      AUTH_SERVICE_URL: http://auth-service:8080
       INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
       AUTH_BOOTSTRAP_ADMIN_USERNAME: ${AUTH_BOOTSTRAP_ADMIN_USERNAME:-}
       AUTH_BOOTSTRAP_ADMIN_PASSWORD: ${AUTH_BOOTSTRAP_ADMIN_PASSWORD:-}
       AUTH_BOOTSTRAP_ADMIN_EMAIL: ${AUTH_BOOTSTRAP_ADMIN_EMAIL:-}
       # Optional stable RS256 key pair (PEM). Empty = ephemeral key, tokens die on restart (dev only).
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
+      # Email verification: links go through the same SMTP settings as notifications (Mailpit by default).
+      AUTH_EMAIL_ENABLED: ${NOTIFICATION_EMAIL_ENABLED:-true}
+      NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-noreply@securepay.local}
+      NOTIFICATION_APP_URL: ${NOTIFICATION_APP_URL:-http://localhost:3000}
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
       AUTH_JWT_PRIVATE_KEY: ${AUTH_JWT_PRIVATE_KEY:-}
       AUTH_JWT_PUBLIC_KEY: ${AUTH_JWT_PUBLIC_KEY:-}
     depends_on:

@@ -21,6 +21,9 @@ public final class Requests {
                            @NotBlank @Pattern(regexp = "^[0-9\\-\\+\\s\\(\\)]+$") @Size(max = 30) String phone) {
     }
 
+    public record VerifyEmail(@NotBlank @Size(max = 200) String token) {
+    }
+
     public record ChangePassword(@NotBlank String currentPassword, @NotBlank @Size(max = 72) String newPassword) {
     }
 

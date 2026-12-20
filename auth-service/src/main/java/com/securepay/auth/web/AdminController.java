@@ -25,10 +25,12 @@ import java.util.Map;
 public class AdminController {
     private final UserAdminService admin;
     private final AuditRepository audit;
+    private final com.securepay.auth.service.EmailVerificationService verification;
 
-    public AdminController(UserAdminService admin, AuditRepository audit) {
+    public AdminController(UserAdminService admin, AuditRepository audit, com.securepay.auth.service.EmailVerificationService verification) {
         this.admin = admin;
         this.audit = audit;
+        this.verification = verification;
     }
 
     @GetMapping("/users")
@@ -58,8 +60,9 @@ public class AdminController {
         if (r.roles() != null && !r.roles().isEmpty() && !hasRoleAssign(jwt)) {
             throw com.securepay.auth.service.ApiException.forbidden("ROLE_ASSIGN_REQUIRED", "Assigning roles requires ROLE_ASSIGN");
         }
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(UserView.of(admin.create(r.username(), r.email(), r.temporaryPassword(), r.roles(), r.fullName(), r.phone(), actor(jwt))));
+        var created = admin.create(r.username(), r.email(), r.temporaryPassword(), r.roles(), r.fullName(), r.phone(), actor(jwt));
+        verification.sendBestEffort(created);
+        return ResponseEntity.status(HttpStatus.CREATED).body(UserView.of(created));
     }
 
     @PostMapping("/users/{id}/deactivate")
