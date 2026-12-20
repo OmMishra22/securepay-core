@@ -23,7 +23,7 @@ public class InternalContactController {
     private final AuthUserRepository users;
     private final byte[] secret;
 
-    public InternalContactController(AuthUserRepository users, @Value("${INTERNAL_SECRET}") String secret) {
+    public InternalContactController(AuthUserRepository users, @Value("${INTERNAL_SECRET:}") String secret) {
         this.users = users;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
     }
@@ -31,7 +31,7 @@ public class InternalContactController {
     @GetMapping("/internal/users/by-customer/{customerId}/contact")
     public ResponseEntity<Contact> contact(@PathVariable Long customerId,
                                            @RequestHeader(value = "X-Internal-Secret", required = false) String presented) {
-        if (presented == null || !MessageDigest.isEqual(secret, presented.getBytes(StandardCharsets.UTF_8))) {
+        if (secret.length == 0 || presented == null || !MessageDigest.isEqual(secret, presented.getBytes(StandardCharsets.UTF_8))) {
             return ResponseEntity.status(401).build();
         }
         return users.findByCustomerId(customerId)

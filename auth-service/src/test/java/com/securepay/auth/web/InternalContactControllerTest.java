@@ -22,6 +22,11 @@ class InternalContactControllerTest {
     }
 
     @Test
+    void withoutAConfiguredSecretEverythingIsRefused() {
+        assertEquals(401, new InternalContactController(users, "").contact(5L, "").getStatusCode().value());
+    }
+
+    @Test
     void anUnverifiedAddressIsNeverReturned() {
         AuthUser u = new AuthUser("asha", "asha@example.test", "h", false);
         when(users.findByCustomerId(5L)).thenReturn(Optional.of(u));
