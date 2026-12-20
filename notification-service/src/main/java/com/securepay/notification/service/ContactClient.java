@@ -8,18 +8,20 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 /**
- * Looks up where to send mail for a customer. The address stays in user-service, which owns it: events carry only
- * ids, so personal data never travels through Kafka. Guarded by the shared internal secret, never routed publicly.
+ * Looks up where to send mail for a customer. auth-service owns the address and whether its owner has proved they
+ * control it: events carry only ids, so personal data never travels through Kafka, and an unverified address comes
+ * back empty, so nothing is ever mailed to it. Guarded by the shared internal secret, never routed publicly.
  */
 @Component
 public class ContactClient {
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
     public record Contact(String name, String email) {
     }
 
     private final RestClient client;
     private final String secret;
 
-    public ContactClient(@Value("${notification.email.user-service-url:http://user-service:8080}") String baseUrl,
+    public ContactClient(@Value("${notification.email.auth-service-url:http://auth-service:8080}") String baseUrl,
                          @Value("${INTERNAL_SECRET:}") String secret) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(3000);
@@ -32,7 +34,7 @@ public class ContactClient {
     public Optional<Contact> find(Long userId) {
         if (secret.isBlank()) throw new IllegalStateException("INTERNAL_SECRET is not configured");
         try {
-            return Optional.ofNullable(client.get().uri("/internal/profiles/{id}/contact", userId)
+            return Optional.ofNullable(client.get().uri("/internal/users/by-customer/{id}/contact", userId)
                     .header("X-Internal-Secret", secret).retrieve().body(Contact.class));
         } catch (HttpClientErrorException.NotFound e) {
             return Optional.empty();

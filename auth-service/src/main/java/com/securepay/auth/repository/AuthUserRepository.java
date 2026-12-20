@@ -12,6 +12,8 @@ public interface AuthUserRepository extends JpaRepository<AuthUser, Long> {
 
     boolean existsByUsernameIgnoreCase(String username);
 
+    Optional<AuthUser> findByCustomerId(Long customerId);
+
     boolean existsByEmailIgnoreCase(String email);
 
     @Query("select count(distinct u) from AuthUser u join u.roles r where r.name = :role and u.status = com.securepay.auth.domain.UserStatus.ACTIVE")

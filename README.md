@@ -113,6 +113,24 @@ pass `-Http` / `--http`. For a real domain, mount your own certificate (see `doc
 The end-to-end suite covers access control, maker-checker funding, idempotent replay, refusals, parallel payments that
 must never overspend, conservation of money, reconciliation and audit.
 
+## Email: confirmation and notifications
+
+- **Confirmed addresses only.** After sign-up a link is mailed to the address. Until its owner opens it, the address is unconfirmed and **no account mail is sent to it**, so signing up with someone else's address cannot send them another customer's payment or funding emails. Links are single-use, expire after 24 hours, are stored only as a hash, and can be re-sent from the banner in the app (once a minute). The in-app inbox is unaffected: it is tied to the account.
+- **Locally**, all mail goes to the Mailpit catcher at http://localhost:8025 and is delivered nowhere.
+- **Sending real email.** Set these in `.env`, then run `rebuild`:
+  ```
+  NOTIFICATION_EMAIL_ENABLED=true
+  NOTIFICATION_EMAIL_FROM=noreply@your-domain.example   # an address your provider lets you send from
+  NOTIFICATION_APP_URL=https://your-bank.example        # the address people use; it is put in the links
+  SMTP_HOST=smtp.your-provider.example
+  SMTP_PORT=587
+  SMTP_AUTH=true
+  SMTP_STARTTLS=true
+  SPRING_MAIL_USERNAME=your-smtp-user
+  SPRING_MAIL_PASSWORD=your-smtp-password
+  ```
+  Use a transactional provider (SES, SendGrid, Brevo, Mailgun, or Gmail with an app password for a small demo) and set up SPF/DKIM for your sending domain, or the mail will land in spam. Real addresses only receive mail after they confirm. `NOTIFICATION_EMAIL_ENABLED=false` turns email off completely; people then cannot confirm addresses, so no account mail is sent.
+
 ## Repository layout
 
 ```

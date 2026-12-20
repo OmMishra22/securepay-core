@@ -44,21 +44,6 @@ public class InternalProfileController {
         return ResponseEntity.status(HttpStatus.CREATED).body(balances.createUser(request));
     }
 
-    /** Where to send mail for a customer. Used only by notification-service; the address never travels in events. */
-    @GetMapping("/{id}/contact")
-    public ResponseEntity<ContactView> contact(@PathVariable Long id,
-                                               @RequestHeader(value = "X-Internal-Secret", required = false) String presented) {
-        if (!authorised(presented)) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
-        }
-        return users.findById(id)
-                .map(u -> ResponseEntity.ok(new ContactView(u.getName(), u.getEmail())))
-                .orElseGet(() -> ResponseEntity.notFound().build());
-    }
-
-    public record ContactView(String name, String email) {
-    }
-
     private boolean authorised(String presented) {
         return presented != null && MessageDigest.isEqual(secret.getBytes(StandardCharsets.UTF_8),
                 presented.getBytes(StandardCharsets.UTF_8));

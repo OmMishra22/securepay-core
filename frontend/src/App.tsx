@@ -7,6 +7,7 @@ import { Approvals } from './pages/Approvals';
 import { Audit } from './pages/Audit';
 import { Configuration } from './pages/Configuration';
 import { AddMoney } from './pages/AddMoney';
+import { VerifyEmail } from './pages/VerifyEmail';
 import { Funding } from './pages/Funding';
 import { Payments } from './pages/Payments';
 import { Reconciliation } from './pages/Reconciliation';
@@ -22,6 +23,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route element={<RequireAuth />}>
         <Route element={<Shell />}>
           <Route index element={<Overview />} />

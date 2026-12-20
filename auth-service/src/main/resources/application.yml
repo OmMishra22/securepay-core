@@ -18,8 +18,29 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    properties:
+      "[mail.smtp.auth]": ${SMTP_AUTH:false}
+      "[mail.smtp.starttls.enable]": ${SMTP_STARTTLS:false}
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 10000
+      "[mail.smtp.writetimeout]": 10000
+
+# Email address verification. Off unless configured; without it nobody can verify, so no notification mail is sent.
+auth:
+  email:
+    enabled: ${AUTH_EMAIL_ENABLED:false}
+    from: ${NOTIFICATION_EMAIL_FROM:noreply@securepay.local}
+    app-url: ${NOTIFICATION_APP_URL:http://localhost:3000}
+    verification-hours: 24
+    resend-seconds: 60
 
 management:
+  health:
+    mail:
+      enabled: false        # a mail outage must not mark the service unhealthy
   server:
     port: ${MANAGEMENT_PORT:8081}   # separate port: not routed by the gateway, not published to the host
   endpoints:

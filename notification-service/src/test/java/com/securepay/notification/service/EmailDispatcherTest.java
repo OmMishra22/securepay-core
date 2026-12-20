@@ -87,4 +87,14 @@ class EmailDispatcherTest {
         assertEquals("SKIPPED", n.getEmailStatus());
         verify(mail, never()).send(any(SimpleMailMessage.class));
     }
+
+    @Test
+    void anUnverifiedAddressIsNeverMailed() {
+        // auth-service returns no email for an address its owner has not confirmed
+        when(contacts.find(5L)).thenReturn(Optional.of(new ContactClient.Contact("asha", null)));
+        NotificationEvent n = pending();
+        dispatcher.deliver(n);
+        assertEquals("SKIPPED", n.getEmailStatus());
+        verify(mail, never()).send(any(SimpleMailMessage.class));
+    }
 }
