@@ -18,6 +18,7 @@ export const NAV: NavGroup[] = [
       { to: '/send', label: 'Send money', permission: 'PAYMENT_CREATE_OWN' },
       { to: '/add-money', label: 'Add money', permission: 'FUNDING_REQUEST_OWN' },
       { to: '/activity', label: 'Activity', permission: 'PAYMENT_READ_OWN' },
+      { to: '/notifications', label: 'Notifications', permission: 'NOTIFICATION_READ_OWN' },
     ],
   },
   {

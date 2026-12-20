@@ -63,7 +63,7 @@ public class OutboxPublisher {
                 return published;
             } catch (Exception ex) {
                 String msg = ex.getClass().getSimpleName() + ": " + ex.getMessage();
-                outbox.recordFailure(e.getId(), msg.length() > 300 ? msg.substring(0, 300) : msg);
+                outbox.recordFailure(e.getId(), msg.length() > 250 ? msg.substring(0, 250) : msg);
                 log.warn("Outbox event {} not delivered (attempt {}): {}", e.getEventId(), e.getAttempts() + 1, msg);
                 return published;
             }

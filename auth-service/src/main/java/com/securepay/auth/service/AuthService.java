@@ -32,11 +32,14 @@ public class AuthService {
     private final AuditService audit;
     private final AuthProperties props;
     private final UserProfileClient profiles;
+    private final SecurityEvents events;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
     private final String dummyHash;
 
     public AuthService(AuthUserRepository users, RoleRepository roles, RefreshTokenRepository refreshTokens,
                        PasswordEncoder encoder, TokenService tokens, AuditService audit, AuthProperties props,
-                       UserProfileClient profiles) {
+                       UserProfileClient profiles, SecurityEvents events,
+                       org.springframework.transaction.support.TransactionTemplate tx) {
         this.users = users;
         this.roles = roles;
         this.refreshTokens = refreshTokens;
@@ -45,6 +48,8 @@ public class AuthService {
         this.audit = audit;
         this.props = props;
         this.profiles = profiles;
+        this.events = events;
+        this.tx = tx;
         this.dummyHash = encoder.encode("dummy-password-for-timing-equalisation");
     }
 
@@ -154,11 +159,16 @@ public class AuthService {
         if (encoder.matches(newPassword, user.getPasswordHash())) {
             throw ApiException.badRequest("WEAK_PASSWORD", "New password must differ from the current one");
         }
-        user.setPasswordHash(encoder.encode(newPassword));
-        user.setMustChangePassword(false);
-        users.save(user);
-        refreshTokens.revokeAllForUser(user.getId(), Instant.now()); // force re-login everywhere
-        audit.record(user.getUsername(), "PASSWORD_CHANGE", user.getUsername(), "SUCCESS", null, ip);
+        String newHash = encoder.encode(newPassword);
+        // the change, the session revocation, its audit row and the security event commit together
+        tx.executeWithoutResult(status -> {
+            user.setPasswordHash(newHash);
+            user.setMustChangePassword(false);
+            users.save(user);
+            refreshTokens.revokeAllForUser(user.getId(), Instant.now()); // force re-login everywhere
+            events.record(SecurityEvents.PASSWORD_CHANGED, user);
+            audit.record(user.getUsername(), "PASSWORD_CHANGE", user.getUsername(), "SUCCESS", null, ip);
+        });
     }
 
     private TokenResponse issue(AuthUser user, String familyId) {

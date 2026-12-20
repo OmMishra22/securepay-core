@@ -32,7 +32,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 @SpringBootTest(properties = {
         "auth.bootstrap.admin-username=root-admin",
         "auth.bootstrap.admin-password=Bootstrap-Passw0rd-X",
-        "auth.max-failed-attempts=3"})
+        "auth.max-failed-attempts=3",
+        "outbox.enabled=false"})
 @AutoConfigureMockMvc
 class AuthFlowIntegrationTest {
 
