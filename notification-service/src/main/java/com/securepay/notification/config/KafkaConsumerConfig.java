@@ -25,6 +25,18 @@ public class KafkaConsumerConfig {
         return TopicBuilder.name(topic + ".DLT").partitions(1).replicas(1).build();
     }
 
+    /**
+     * Declared here as well as in user-service (same partition count): whichever service starts first creates the
+     * topic correctly. Without this the consumer's own metadata request auto-creates it with ONE partition, user-service
+     * then raises it to three, and a consumer only notices new partitions at its next metadata refresh, so events on the
+     * new partitions would sit unread for minutes.
+     */
+    @Bean
+    public NewTopic accountEventsTopic(@Value("${notification.consumer.account-topic}") String topic,
+                                       @Value("${notification.consumer.account-topic-partitions:3}") int partitions) {
+        return TopicBuilder.name(topic).partitions(partitions).replicas(1).build();
+    }
+
     @Bean
     public NewTopic accountEventsDeadLetterTopic(@Value("${notification.consumer.account-topic}") String topic) {
         return TopicBuilder.name(topic + ".DLT").partitions(1).replicas(1).build();
