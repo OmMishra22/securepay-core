@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Turns account events (funding requests and decisions) into notifications. Same guarantees as the payment handler:
+ * Turns account events (funding requests and decisions, security changes) into notifications. Same guarantees as the payment handler:
  * idempotent by event id, recorded in the same transaction as the notification, malformed input is not retried.
  */
 @Service
@@ -48,6 +48,10 @@ public class AccountEventHandler {
             case "FUNDING_CREDITED" -> e.amount() + " was added to your account.";
             case "FUNDING_REJECTED" -> "Your request to add " + e.amount() + " was not approved"
                     + (e.note() == null || e.note().isBlank() ? "." : ". Reason: " + e.note());
+            case "SECURITY_PASSWORD_CHANGED" -> "Your password was changed. If this was not you, contact support straight away.";
+            case "SECURITY_PASSWORD_RESET" -> "An administrator reset your password. You will be asked to choose a new one the next time you sign in.";
+            case "SECURITY_ACCOUNT_DEACTIVATED" -> "Your account was deactivated. Contact support if you did not expect this.";
+            case "SECURITY_ACCOUNT_ACTIVATED" -> "Your account was reactivated. You can sign in again.";
             default -> null;
         };
         if (message == null) {
@@ -63,8 +67,11 @@ public class AccountEventHandler {
     private AccountEvent parse(String payload) {
         try {
             AccountEvent e = json.readValue(payload, AccountEvent.class);
-            if (e.eventId() == null || e.eventId().isBlank() || e.type() == null || e.userId() == null || e.amount() == null) {
-                throw new IllegalArgumentException("Event is missing eventId, type, userId or amount");
+            if (e.eventId() == null || e.eventId().isBlank() || e.type() == null || e.userId() == null) {
+                throw new IllegalArgumentException("Event is missing eventId, type or userId");
+            }
+            if (e.type().startsWith("FUNDING_") && e.amount() == null) {
+                throw new IllegalArgumentException("Funding event is missing the amount");
             }
             return e;
         } catch (JsonProcessingException ex) {

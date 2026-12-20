@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, ApiError } from '../api/client';
+import { useAuth } from '../auth/AuthContext';
+import { FormError } from '../components/Field';
+import { Forbidden } from '../components/Forbidden';
+
+interface Notice { id: number; type: string; transactionId: number | null; message: string; createdAt: string }
+
+const TITLE: Record<string, string> = {
+  PAYMENT_COMPLETED: 'Payment completed',
+  PAYMENT_FAILED: 'Payment not completed',
+  PAYMENT_REVERSED: 'Payment reversed',
+  PAYMENT_NEEDS_REVIEW: 'Payment under review',
+  FUNDING_REQUESTED: 'Money request received',
+  FUNDING_CREDITED: 'Money added',
+  FUNDING_REJECTED: 'Money request not approved',
+  SECURITY_PASSWORD_CHANGED: 'Password changed',
+  SECURITY_PASSWORD_RESET: 'Password reset',
+  SECURITY_ACCOUNT_DEACTIVATED: 'Account deactivated',
+  SECURITY_ACCOUNT_ACTIVATED: 'Account reactivated',
+};
+const TONE = (t: string) => (t.startsWith('SECURITY_') ? 'bad' : t === 'PAYMENT_FAILED' || t === 'FUNDING_REJECTED' ? 'bad' : t === 'PAYMENT_NEEDS_REVIEW' ? 'wait' : 'ok');
+const when = (iso: string) => new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
+
+export function Notifications() {
+  const { claims, can } = useAuth();
+  const me = claims?.customerId ?? null;
+  const allowed = can('NOTIFICATION_READ_OWN') && me !== null;
+  const [rows, setRows] = useState<Notice[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try { setRows(await api<Notice[]>(`/notifications/${me}`)); setError(null); }
+    catch (e) { setError(e instanceof ApiError ? e.message : 'Could not load your notifications.'); }
+  }, [me]);
+  useEffect(() => { if (allowed) void load(); }, [load, allowed]);
+  if (!allowed) return <Forbidden />;
+
+  return (
+    <>
+      <header className="page-head">
+        <h1>Notifications</h1>
+        <button className="ghost" onClick={() => void load()}>Refresh</button>
+      </header>
+      <p className="muted lede-tight">Payments, money requests and changes to your account. We also email confirmed addresses.</p>
+      <FormError message={error} />
+      {!rows && !error && <p className="muted">Loading…</p>}
+      {rows && rows.length === 0 && <p className="empty">Nothing yet. Updates about your payments and account appear here.</p>}
+      {rows && rows.length > 0 && (
+        <ul className="entries approvals">
+          {rows.map((n) => (
+            <li key={n.id} style={{ display: 'block' }}>
+              <div className="run-head">
+                <strong className="grow">{TITLE[n.type] ?? 'Account update'}</strong>
+                <span className={`badge ${TONE(n.type)}`}>{when(n.createdAt)}</span>
+              </div>
+              <p style={{ margin: '.3rem 0 0' }}>{n.message}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

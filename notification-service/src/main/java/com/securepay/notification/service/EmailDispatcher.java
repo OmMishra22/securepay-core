@@ -90,6 +90,10 @@ public class EmailDispatcher {
             case "FUNDING_REQUESTED" -> "SecurePay: money request received";
             case "FUNDING_CREDITED" -> "SecurePay: money added to your account";
             case "FUNDING_REJECTED" -> "SecurePay: money request not approved";
+            case "SECURITY_PASSWORD_CHANGED" -> "SecurePay: your password was changed";
+            case "SECURITY_PASSWORD_RESET" -> "SecurePay: your password was reset";
+            case "SECURITY_ACCOUNT_DEACTIVATED" -> "SecurePay: your account was deactivated";
+            case "SECURITY_ACCOUNT_ACTIVATED" -> "SecurePay: your account was reactivated";
             default -> "SecurePay: account update";
         };
     }

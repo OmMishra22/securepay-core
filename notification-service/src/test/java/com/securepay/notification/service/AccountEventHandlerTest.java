@@ -60,4 +60,17 @@ class AccountEventHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> handler.handle("{\"type\":\"FUNDING_CREDITED\"}"));
         assertThrows(IllegalArgumentException.class, () -> handler.handle("not json"));
     }
+
+    @Test
+    void securityEventsNeedNoAmountAndSayWhatHappened() {
+        handler.handle("{\"eventId\":\"sec-1-x\",\"type\":\"SECURITY_PASSWORD_CHANGED\",\"userId\":5}");
+        NotificationEvent n = saved();
+        assertTrue(n.getMessage().startsWith("Your password was changed"));
+        assertEquals("SECURITY_PASSWORD_CHANGED", n.getType());
+    }
+
+    @Test
+    void aFundingEventWithoutAnAmountIsStillRefused() {
+        assertThrows(IllegalArgumentException.class, () -> handler.handle("{\"eventId\":\"f\",\"type\":\"FUNDING_CREDITED\",\"userId\":5}"));
+    }
 }

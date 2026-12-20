@@ -386,4 +386,18 @@ describe('email notifications (local Mailpit catcher)', () => {
     assert.equal((await http('POST', '/auth/verify-email', { body: { token } })).status, 400, 'a used link is refused');
     assert.equal((await http('GET', '/auth/me', { token: stranger.token })).body.emailVerified, true);
   });
+
+  test('changing a password notifies the customer in the inbox and by email', async (t) => {
+    if (!(await mailpitUp())) return t.skip('Mailpit is not reachable here');
+    const c = await registerCustomer('pwchange');
+    const r = await http('POST', '/auth/change-password', { token: c.token, body: { currentPassword: c.password, newPassword: `${c.password}Qq7!` } });
+    assert.ok(r.status < 300, `change-password: ${r.status} ${r.text}`);
+    let inbox = [];
+    for (let i = 0; i < 30 && !inbox.some((n) => n.type === 'SECURITY_PASSWORD_CHANGED'); i++) {
+      inbox = (await http('GET', `/notifications/${c.cid}`, { token: c.token })).body || [];
+      if (!inbox.some((n) => n.type === 'SECURITY_PASSWORD_CHANGED')) await sleep(1500);
+    }
+    assert.ok(inbox.some((n) => n.type === 'SECURITY_PASSWORD_CHANGED'), 'the inbox should record the password change');
+    assert.ok(await waitForMail(`${c.username}@example.test`, 'your password was changed'), 'the confirmed address should be emailed');
+  });
 });

@@ -18,6 +18,15 @@ spring:
           time_zone: UTC
   flyway:
     enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      acks: all
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        enable.idempotence: true
+        delivery.timeout.ms: 30000
   mail:
     host: ${SMTP_HOST:localhost}
     port: ${SMTP_PORT:1025}
@@ -27,6 +36,14 @@ spring:
       "[mail.smtp.connectiontimeout]": 5000
       "[mail.smtp.timeout]": 10000
       "[mail.smtp.writetimeout]": 10000
+
+# Transactional outbox for security events, relayed to Kafka (topic shared with user-service's funding events).
+outbox:
+  enabled: ${OUTBOX_ENABLED:true}
+  topic: account.events
+  interval-ms: 1000
+  partitions: 3        # keep equal to user-service and notification-service
+  replicas: 1
 
 # Email address verification. Off unless configured; without it nobody can verify, so no notification mail is sent.
 auth:

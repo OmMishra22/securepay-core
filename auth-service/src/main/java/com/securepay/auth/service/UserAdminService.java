@@ -29,15 +29,17 @@ public class UserAdminService {
     private final PasswordEncoder encoder;
     private final AuditService audit;
     private final UserProfileClient profiles;
+    private final SecurityEvents events;
 
     public UserAdminService(AuthUserRepository users, RoleRepository roles, RefreshTokenRepository refreshTokens,
-                            PasswordEncoder encoder, AuditService audit, UserProfileClient profiles) {
+                            PasswordEncoder encoder, AuditService audit, UserProfileClient profiles, SecurityEvents events) {
         this.users = users;
         this.roles = roles;
         this.refreshTokens = refreshTokens;
         this.encoder = encoder;
         this.audit = audit;
         this.profiles = profiles;
+        this.events = events;
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +90,7 @@ public class UserAdminService {
         user.setStatus(UserStatus.DISABLED);
         users.save(user);
         refreshTokens.revokeAllForUser(id, Instant.now()); // existing sessions cannot be refreshed
+        events.record(SecurityEvents.ACCOUNT_DEACTIVATED, user);
         audit.record(actor, "USER_DEACTIVATE", user.getUsername(), "SUCCESS", null, null);
         return user;
     }
@@ -97,6 +100,7 @@ public class UserAdminService {
         AuthUser user = get(id);
         user.setStatus(UserStatus.ACTIVE);
         users.save(user);
+        events.record(SecurityEvents.ACCOUNT_ACTIVATED, user);
         audit.record(actor, "USER_ACTIVATE", user.getUsername(), "SUCCESS", null, null);
         return user;
     }
@@ -120,6 +124,7 @@ public class UserAdminService {
         user.setMustChangePassword(true);
         users.save(user);
         refreshTokens.revokeAllForUser(id, Instant.now());
+        events.record(SecurityEvents.PASSWORD_RESET, user);
         audit.record(actor, "PASSWORD_RESET", user.getUsername(), "SUCCESS", null, null);
     }
 

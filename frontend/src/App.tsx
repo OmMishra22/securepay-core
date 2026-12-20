@@ -3,6 +3,7 @@ import { AuthProvider } from './auth/AuthContext';
 import { RequireAuth } from './components/RequireAuth';
 import { Shell } from './components/Shell';
 import { Activity } from './pages/Activity';
+import { Notifications } from './pages/Notifications';
 import { Approvals } from './pages/Approvals';
 import { Audit } from './pages/Audit';
 import { Configuration } from './pages/Configuration';
@@ -30,6 +31,7 @@ export function AppRoutes() {
           <Route path="send" element={<Send />} />
           <Route path="add-money" element={<AddMoney />} />
           <Route path="activity" element={<Activity />} />
+          <Route path="notifications" element={<Notifications />} />
           <Route path="ops/payments" element={<Payments />} />
           <Route path="ops/funding" element={<Funding />} />
           <Route path="ops/approvals" element={<Approvals />} />

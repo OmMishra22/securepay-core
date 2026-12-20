@@ -121,6 +121,7 @@ services:
       # Optional stable RS256 key pair (PEM). Empty = ephemeral key, tokens die on restart (dev only).
       AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
       # Email verification: links go through the same SMTP settings as notifications (Mailpit by default).
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       AUTH_EMAIL_ENABLED: ${NOTIFICATION_EMAIL_ENABLED:-true}
       NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-noreply@securepay.local}
       NOTIFICATION_APP_URL: ${NOTIFICATION_APP_URL:-http://localhost:3000}
@@ -131,6 +132,8 @@ services:
       AUTH_JWT_PRIVATE_KEY: ${AUTH_JWT_PRIVATE_KEY:-}
       AUTH_JWT_PUBLIC_KEY: ${AUTH_JWT_PUBLIC_KEY:-}
     depends_on:
+      kafka:
+        condition: service_healthy
       mysql:
         condition: service_healthy
       db-init:
