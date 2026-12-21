@@ -102,7 +102,7 @@ async function registerCustomer(label, { confirm = true } = {}) {
   assert.ok(r.status === 200 || r.status === 201, `register ${label}: ${r.status} ${r.text}`);
   if (confirm && (await mailpitUp())) await confirmEmail(username);
   const s = await signIn(username, password);
-  return { username, password: s.password, token: s.token, cid: r.body.customerId };
+  return { username, password: s.password, token: s.token, cid: r.body.customerId, id: r.body.id };
 }
 
 before(async () => {
@@ -409,5 +409,22 @@ describe('email notifications (local Mailpit catcher)', () => {
     assert.ok(marked.status < 300 && marked.body.marked >= 1, `read-all: ${marked.status} ${marked.text}`);
     assert.equal((await http('GET', `/notifications/${c.cid}/unread-count`, { token: c.token })).body.count, 0);
     assert.ok((await http('GET', `/notifications/${c.cid}`, { token: c.token })).body.every((n) => n.read === true));
+  });
+
+  test('deactivating an account cuts off its existing access token within seconds', async () => {
+    const c = await registerCustomer('deactivated', { confirm: false });
+    assert.equal((await http('GET', '/auth/me', { token: c.token })).status, 200, 'the token works before deactivation');
+    const off = await http('POST', `/admin/users/${c.id}/deactivate`, { token: state.admin.token });
+    assert.ok(off.status < 300, `deactivate: ${off.status} ${off.text}`);
+    // the gateway caches "still active" answers for 5 s, so allow a little longer than that
+    let status = 200;
+    for (let i = 0; i < 12 && status === 200; i++) {
+      status = (await http('GET', '/auth/me', { token: c.token })).status;
+      if (status === 200) await sleep(1000);
+    }
+    assert.equal(status, 401, 'the old access token must stop working although it has not expired');
+    assert.equal((await http('GET', `/users/${c.cid}/balance`, { token: c.token })).status, 401, 'and for the other services too');
+    // the admin's own access is unaffected
+    assert.equal((await http('GET', '/admin/users', { token: state.admin.token })).status, 200);
   });
 });

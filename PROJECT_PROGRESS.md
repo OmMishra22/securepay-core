@@ -343,3 +343,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Frontend: bell with unread badge in the top bar (30 s poll while the tab is visible, plus an immediate refresh when the inbox changes), unread rows highlighted, "Mark all as read" and per-item "Mark as read". Reading the page does not auto-mark.
 - Tests written: NotificationSecurityTest (+1 covering 401/403/ownership), frontend notifications (+1) and notificationbell (3) (82/82 pass, tsc clean in sandbox), e2e (unread count, other customers refused, read-all). Java NOT compiled in the sandbox; CI is the check.
 - Next: remaining security-review items (access-token window after deactivation, Kafka auth, user-service Flyway).
+
+## Phase 10.3 merged (PR #66, CI 10/10; e2e 20 pass) · Phase 10.4 — Access-token cutoff at deactivation (branch `transformation/phase-10-4-session-check`) — NOT YET VERIFIED
+- auth-service `GET /auth/session-check` (204 if the token's user is ACTIVE, else 401). nginx gateway uses `auth_request` on all protected routes (admin, users, payments, config, notifications, reconciliation, change-password/me/resend-verification) with a 5 s cache of successes keyed by the Authorization header. Window after deactivation: 10 min -> about 5 s. Fail-closed if auth-service is unreachable.
+- Tests written: SessionCheckTest, e2e "deactivating an account cuts off its existing access token within seconds". Java/nginx NOT run in the sandbox; CI (nginx -t via image/https-gateway jobs, e2e) is the check.
+- Next: user-service Flyway baseline, then Kafka authentication.

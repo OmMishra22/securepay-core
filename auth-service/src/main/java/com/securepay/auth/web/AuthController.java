@@ -85,6 +85,17 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /**
+     * Used by the gateway before every protected call: the token was already validated by the security filter; this
+     * additionally confirms the account is still active, so deactivation takes effect within seconds.
+     */
+    @GetMapping("/auth/session-check")
+    public ResponseEntity<Void> sessionCheck(@AuthenticationPrincipal Jwt jwt) {
+        boolean active = userRepository.findById(Long.valueOf(jwt.getSubject()))
+                .map(u -> u.getStatus() == com.securepay.auth.domain.UserStatus.ACTIVE).orElse(false);
+        return active ? ResponseEntity.noContent().build() : ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
     @PostMapping("/auth/resend-verification")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public void resendVerification(@AuthenticationPrincipal Jwt jwt) {
