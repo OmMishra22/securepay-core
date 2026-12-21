@@ -45,6 +45,7 @@ prepare_env() {
   need LEDGER_PASSWORD "$(secret 32)"
   need MYSQL_ROOT_PASSWORD "$root"
   for k in USER AUTH CONFIG PAYMENT LEDGER NOTIFICATION; do need "${k}_DB_PASSWORD" "$(secret 32)"; done
+  for k in ADMIN USER AUTH PAYMENT NOTIFICATION; do need "KAFKA_${k}_PASSWORD" "$(secret 32)"; done
   need AUTH_BOOTSTRAP_ADMIN_USERNAME admin
   need GRAFANA_ADMIN_PASSWORD "$(secret 24)"
   need AUTH_BOOTSTRAP_ADMIN_PASSWORD "Aa1$(secret 20)"
