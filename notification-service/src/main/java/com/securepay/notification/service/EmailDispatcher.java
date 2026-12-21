@@ -76,7 +76,7 @@ public class EmailDispatcher {
         } catch (RuntimeException e) {
             long delay = Math.min(baseDelaySeconds * (1L << Math.min(n.getEmailAttempts(), 10)), 3600);
             n.emailFailedAttempt(Instant.now().plus(Duration.ofSeconds(delay)), maxAttempts, e.getClass().getSimpleName());
-            log.warn("Email for notification {} not sent (attempt {}, status {}): {}", n.getId(), n.getEmailAttempts(), n.getEmailStatus(), e.getClass().getSimpleName());
+            log.warn("Email for notification {} not sent (attempt {}, status {}): {}", n.getId(), n.getEmailAttempts(), n.getEmailStatus(), describe(e));
         }
         notifications.save(n);
     }
@@ -96,5 +96,27 @@ public class EmailDispatcher {
             case "SECURITY_ACCOUNT_ACTIVATED" -> "SecurePay: your account was reactivated";
             default -> "SecurePay: account update";
         };
+    }
+
+    private static final java.util.regex.Pattern ADDRESS = java.util.regex.Pattern.compile("[\\w.+%-]+@[\\w.-]+");
+
+    /** The failure chain (class and provider reply) with e-mail addresses removed, so the log says why without exposing who. */
+    static String describe(Throwable e) {
+        StringBuilder out = new StringBuilder();
+        int depth = 0;
+        for (Throwable t = e; t != null && depth < 4; t = t.getCause(), depth++) {
+            if (depth > 0) {
+                out.append(" <- ");
+            }
+            out.append(t.getClass().getSimpleName());
+            if (t.getMessage() != null) {
+                String m = ADDRESS.matcher(t.getMessage()).replaceAll("<address>").replaceAll("\\s+", " ");
+                out.append(": ").append(m, 0, Math.min(m.length(), 200));
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return out.toString();
     }
 }
