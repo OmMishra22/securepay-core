@@ -63,4 +63,27 @@ class NotificationSecurityTest {
         mvc.perform(post("/notifications").with(token(1L, "NOTIFICATION_READ_OWN")).contentType("application/json").content("{}"))
                 .andExpect(status().is4xxClientError());
     }
+
+    @Test
+    void unreadCountAndReadMarkingAreOwnerOnly() throws Exception {
+        when(service.unreadCount(1L)).thenReturn(3L);
+        mvc.perform(get("/notifications/1/unread-count")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/notifications/1/read-all")).andExpect(status().isUnauthorized());
+        for (String path : new String[]{"/notifications/2/unread-count"}) {
+            mvc.perform(get(path).with(token(1L, "NOTIFICATION_READ_OWN"))).andExpect(status().isForbidden());
+        }
+        mvc.perform(post("/notifications/2/read-all").with(token(1L, "NOTIFICATION_READ_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(post("/notifications/2/9/read").with(token(1L, "NOTIFICATION_READ_OWN"))).andExpect(status().isForbidden());
+        mvc.perform(post("/notifications/1/read-all").with(token(1L))).andExpect(status().isForbidden());
+        org.mockito.Mockito.verify(service, org.mockito.Mockito.never()).markAllRead(2L);
+        org.mockito.Mockito.verify(service, org.mockito.Mockito.never()).markRead(org.mockito.ArgumentMatchers.eq(2L), org.mockito.ArgumentMatchers.anyLong());
+
+        mvc.perform(get("/notifications/1/unread-count").with(token(1L, "NOTIFICATION_READ_OWN")))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.count").value(3));
+        when(service.markAllRead(1L)).thenReturn(3);
+        mvc.perform(post("/notifications/1/read-all").with(token(1L, "NOTIFICATION_READ_OWN")))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.marked").value(3));
+        mvc.perform(post("/notifications/1/9/read").with(token(1L, "NOTIFICATION_READ_OWN"))).andExpect(status().isOk());
+        org.mockito.Mockito.verify(service).markRead(1L, 9L);
+    }
 }

@@ -19,4 +19,18 @@ public class NotificationService {
     public List<NotificationEvent> getNotifications(Long userId) {
         return repository.findTop100ByUserIdOrderByCreatedAtDescIdDesc(userId);
     }
+
+    @Transactional(readOnly = true)
+    public long unreadCount(Long userId) {
+        return repository.countByUserIdAndReadAtIsNull(userId);
+    }
+
+    public int markAllRead(Long userId) {
+        return repository.markAllRead(userId, java.time.Instant.now());
+    }
+
+    /** @return true if this call changed it; false if it was already read or is not this user's. */
+    public boolean markRead(Long userId, Long id) {
+        return repository.markRead(id, userId, java.time.Instant.now()) == 1;
+    }
 }

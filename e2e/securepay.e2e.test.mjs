@@ -399,5 +399,15 @@ describe('email notifications (local Mailpit catcher)', () => {
     }
     assert.ok(inbox.some((n) => n.type === 'SECURITY_PASSWORD_CHANGED'), 'the inbox should record the password change');
     assert.ok(await waitForMail(`${c.username}@example.test`, 'your password was changed'), 'the confirmed address should be emailed');
+    // read state: unread until the owner marks it, and nobody else can mark it
+    const unread = await http('GET', `/notifications/${c.cid}/unread-count`, { token: c.token });
+    assert.ok(unread.body.count >= 1, 'a new notification is unread');
+    assert.equal((await http('GET', `/notifications/${c.cid}/unread-count`, { token: state.a.token })).status, 403, "another customer cannot see this inbox's count");
+    assert.equal((await http('POST', `/notifications/${c.cid}/read-all`, { token: state.a.token })).status, 403, "another customer cannot mark this inbox");
+    assert.equal((await http('GET', `/notifications/${c.cid}/unread-count`, { token: c.token })).body.count, unread.body.count, 'a refused attempt changes nothing');
+    const marked = await http('POST', `/notifications/${c.cid}/read-all`, { token: c.token });
+    assert.ok(marked.status < 300 && marked.body.marked >= 1, `read-all: ${marked.status} ${marked.text}`);
+    assert.equal((await http('GET', `/notifications/${c.cid}/unread-count`, { token: c.token })).body.count, 0);
+    assert.ok((await http('GET', `/notifications/${c.cid}`, { token: c.token })).body.every((n) => n.read === true));
   });
 });
