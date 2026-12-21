@@ -6,9 +6,13 @@ spring:
     url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DATABASE}
     username: ${MYSQL_USER}
     password: ${MYSQL_PASSWORD}
+  flyway:
+    enabled: true
+    baseline-on-migrate: true   # databases created by the old ddl-auto=update are adopted as version 1
+    baseline-version: 1
   jpa:
     hibernate:
-      ddl-auto: update
+      ddl-auto: validate   # schema is owned by Flyway; Hibernate only checks it matches the entities
     show-sql: false
     properties:
       hibernate:

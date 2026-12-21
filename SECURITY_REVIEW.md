@@ -30,7 +30,7 @@ SecurePay Core makes no PCI DSS or bank-grade claim.
 1. **TLS is optional locally.** HTTPS mode exists (self-signed certificate, redirect, short-lived HSTS, `Secure` cookie) and CI tests it; the default is still plain HTTP on localhost. A real deployment needs a real certificate and a long HSTS lifetime.
 2. ~~Access tokens outlive deactivation~~ **Reduced to about 5 seconds** (Phase 10.4): the gateway checks every protected request against auth-service `/auth/session-check` (token valid and account ACTIVE; successes cached 5 s). If auth-service is down the gateway fails closed (protected calls return 5xx). Services still validate the JWT themselves.
 3. **Kafka is PLAINTEXT** without authentication (development setup).
-4. **user-service schema** is created by Hibernate `ddl-auto: update`, not reviewed migrations.
+4. ~~user-service schema created by Hibernate `ddl-auto: update`~~ **Resolved** (Phase 10.5): Flyway `V1__baseline.sql`; existing databases are baselined at version 1; Hibernate runs with `ddl-auto: validate`.
 5. **Reconciliation** endpoints are staff only but have no per-account scope; payment-side reconciliation tables have no immutability triggers.
 6. **nginx** master process runs as root inside its container (workers are unprivileged); an unprivileged nginx image would need a different listen port.
 7. Dev-only: `docker-compose.dev-db.yml` publishes MySQL on loopback; do not use it outside a development machine.

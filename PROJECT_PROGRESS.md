@@ -348,3 +348,8 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - auth-service `GET /auth/session-check` (204 if the token's user is ACTIVE, else 401). nginx gateway uses `auth_request` on all protected routes (admin, users, payments, config, notifications, reconciliation, change-password/me/resend-verification) with a 5 s cache of successes keyed by the Authorization header. Window after deactivation: 10 min -> about 5 s. Fail-closed if auth-service is unreachable.
 - Tests written: SessionCheckTest, e2e "deactivating an account cuts off its existing access token within seconds". Java/nginx NOT run in the sandbox; CI (nginx -t via image/https-gateway jobs, e2e) is the check.
 - Next: user-service Flyway baseline, then Kafka authentication.
+
+## Phase 10.4 merged (PR #67, CI 10/10; e2e 21 pass) · Phase 10.5 — user-service Flyway (branch `transformation/phase-10-5-user-flyway`) — NOT YET VERIFIED
+- 10.4 CI findings (real bugs, fixed): nginx variables are shared with the auth_request subrequest, so reusing `$up` sent real requests to auth-service (404s) — the session check now uses `$session_up`; `$rest` copies the regex capture. Flaky notifications test given a 5 s timeout.
+- user-service: Flyway added, `V1__baseline.sql` mirrors the Hibernate-created tables (users + users_seq, funding_requests, outbox_events); `baseline-on-migrate` adopts existing databases as version 1 (V1 is skipped there); `ddl-auto: validate`. If validate rejects the fresh-database schema, CI (e2e starts an empty DB) will show it.
+- Next: Kafka authentication.
