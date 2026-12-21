@@ -337,3 +337,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Frontend: new **Notifications** page (`/notifications`, permission NOTIFICATION_READ_OWN, uses the existing ownership-checked `GET /notifications/{customerId}`). No read/unread state yet, so no bell badge.
 - Tests written: SecurityEventsTest (3), AccountEventHandlerTest (+2), frontend notifications.test.tsx (3; 78/78 pass, tsc clean in sandbox), e2e (password change reaches inbox and Mailpit). Auth integration test runs with outbox.enabled=false (no broker). Java NOT compiled in the sandbox; CI is the check.
 - Pending: read/unread tracking and a bell with count; admin-deactivation e2e; then Phase 10 wrap-up.
+
+## Phase 10.2c-2 merged (PR #65, CI 10/10; e2e 20 pass) · Phase 10.3 — Unread tracking and notification bell (branch `transformation/phase-10-3-unread-bell`) — NOT YET VERIFIED
+- notification-service V4 adds `read_at`. New owner-only endpoints (NOTIFICATION_READ_OWN + ownership): `GET /notifications/{cid}/unread-count`, `POST /notifications/{cid}/read-all`, `POST /notifications/{cid}/{id}/read`; marking uses conditional UPDATEs scoped to the owner's unread rows (repeat = no-op, cannot touch another user's rows). The list now includes `read`.
+- Frontend: bell with unread badge in the top bar (30 s poll while the tab is visible, plus an immediate refresh when the inbox changes), unread rows highlighted, "Mark all as read" and per-item "Mark as read". Reading the page does not auto-mark.
+- Tests written: NotificationSecurityTest (+1 covering 401/403/ownership), frontend notifications (+1) and notificationbell (3) (82/82 pass, tsc clean in sandbox), e2e (unread count, other customers refused, read-all). Java NOT compiled in the sandbox; CI is the check.
+- Next: remaining security-review items (access-token window after deactivation, Kafka auth, user-service Flyway).

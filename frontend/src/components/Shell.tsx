@@ -2,6 +2,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { NAV } from '../nav';
 import { VerifyEmailBanner } from './VerifyEmailBanner';
+import { NotificationBell } from './NotificationBell';
 
 export function Brand() {
   return (
@@ -39,6 +40,7 @@ export function Shell() {
           ))}
         </nav>
         <div className="who">
+          <NotificationBell />
           <span className="avatar" aria-hidden="true">{(claims?.username ?? '?').slice(0, 1).toUpperCase()}</span>
           <span className="who-text"><strong>{claims?.username}</strong><small>{claims?.roles.join(', ').toLowerCase()}</small></span>
           <button className="link" onClick={async () => { await logout(); navigate('/login'); }}>Sign out</button>

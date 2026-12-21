@@ -24,6 +24,8 @@ public class NotificationEvent {
     private String type;
     @Column(name = "transaction_id")
     private Long transactionId;
+    @Column(name = "read_at")
+    private Instant readAt;
     @Column(name = "email_status")
     private String emailStatus = "NONE";
     @Column(name = "email_attempts")
@@ -55,6 +57,7 @@ public class NotificationEvent {
     public String getType() { return type; }
     public Long getTransactionId() { return transactionId; }
 
+    public Instant getReadAt() { return readAt; }
     public String getEmailStatus() { return emailStatus; }
     public int getEmailAttempts() { return emailAttempts; }
     public Instant getEmailNextAttemptAt() { return emailNextAttemptAt; }
