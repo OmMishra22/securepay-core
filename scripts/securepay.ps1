@@ -76,6 +76,7 @@ function Initialize-EnvFile {
         else { New-Secret 32 }
     }
     foreach ($k in 'USER', 'AUTH', 'CONFIG', 'PAYMENT', 'LEDGER', 'NOTIFICATION') { Need "${k}_DB_PASSWORD" { New-Secret 32 } }
+    foreach ($k in 'ADMIN', 'USER', 'AUTH', 'PAYMENT', 'NOTIFICATION') { Need "KAFKA_${k}_PASSWORD" { New-Secret 32 } }
     Need 'AUTH_BOOTSTRAP_ADMIN_USERNAME' { 'admin' }
     Need 'GRAFANA_ADMIN_PASSWORD' { New-Secret 24 }
     Need 'AUTH_BOOTSTRAP_ADMIN_PASSWORD' { 'Aa1' + (New-Secret 20) }

@@ -22,6 +22,7 @@ spring:
       enable-auto-commit: false
       properties:
         metadata.max.age.ms: 30000   # notice partitions added to a topic within 30 s, not the 5 minute default
+        allow.auto.create.topics: false   # a consumer must never create a topic (wrong partition count); the owning service declares it
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     producer:                # only used to publish poison messages to the dead-letter topic
