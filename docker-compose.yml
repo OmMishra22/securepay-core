@@ -96,6 +96,7 @@ services:
       KAFKA_LISTENER_NAME_BROKER_PLAIN_SASL_JAAS_CONFIG: 'org.apache.kafka.common.security.plain.PlainLoginModule required username="admin" password="${KAFKA_ADMIN_PASSWORD:?run build-and-run to generate .env}" user_admin="${KAFKA_ADMIN_PASSWORD:?run build-and-run to generate .env}" user_svc_user="${KAFKA_USER_PASSWORD:?run build-and-run to generate .env}" user_svc_auth="${KAFKA_AUTH_PASSWORD:?run build-and-run to generate .env}" user_svc_payment="${KAFKA_PAYMENT_PASSWORD:?run build-and-run to generate .env}" user_svc_notification="${KAFKA_NOTIFICATION_PASSWORD:?run build-and-run to generate .env}";'
       KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
       KAFKA_ALLOW_EVERYONE_IF_NO_ACL_FOUND: "false"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topics are declared by the services that own them
       KAFKA_SUPER_USERS: User:admin;User:ANONYMOUS
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
