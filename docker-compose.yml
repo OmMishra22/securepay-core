@@ -162,6 +162,8 @@ services:
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_AUTH: ${SMTP_AUTH:-false}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       AUTH_JWT_PRIVATE_KEY: ${AUTH_JWT_PRIVATE_KEY:-}
       AUTH_JWT_PUBLIC_KEY: ${AUTH_JWT_PUBLIC_KEY:-}
     depends_on:
@@ -317,6 +319,8 @@ services:
       SMTP_PORT: ${SMTP_PORT:-1025}
       SMTP_AUTH: ${SMTP_AUTH:-false}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-false}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       USER_SERVICE_URL: http://user-service:8080
       INTERNAL_SECRET: ${INTERNAL_SECRET:?copy .env.example to .env and set values}
     depends_on:
