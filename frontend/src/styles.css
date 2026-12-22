@@ -242,3 +242,9 @@ textarea { width: 100%; font: inherit; color: var(--text); padding: .6rem .8rem;
 /* Compact outlined button: used for both "Mark all as read" and the per-item "Mark as read" so they match */
 button.secondary.small { padding: .4rem .9rem; font-size: .88rem; border-radius: 8px; }
 button.secondary.small.mark-one { margin-top: .6rem; }
+
+/* Sign in with Google */
+.google-signin { margin-top: 1.2rem; }
+.google-signin .or-divider { display: flex; align-items: center; gap: .8rem; color: var(--soft); margin: 0 0 1rem; }
+.google-signin .or-divider::before, .google-signin .or-divider::after { content: ''; flex: 1; border-top: 1px solid var(--line, #ddd); }
+.google-signin .google-button { display: flex; justify-content: center; min-height: 44px; }

@@ -49,6 +49,8 @@ outbox:
 
 # Email address verification. Off unless configured; without it nobody can verify, so no notification mail is sent.
 auth:
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}   # empty = Google sign-in is off. The client id is public, not a secret.
   email:
     enabled: ${AUTH_EMAIL_ENABLED:false}
     from: ${NOTIFICATION_EMAIL_FROM:noreply@securepay.local}

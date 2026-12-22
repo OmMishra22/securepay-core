@@ -21,6 +21,10 @@ public final class Requests {
                            @NotBlank @Pattern(regexp = "^[0-9\\-\\+\\s\\(\\)]+$") @Size(max = 30) String phone) {
     }
 
+    public record Google(@NotBlank @Size(max = 4096) String idToken,
+                         @Size(max = 30) @Pattern(regexp = "^[0-9\\-\\+\\s\\(\\)]*$") String phone) {
+    }
+
     public record VerifyEmail(@NotBlank @Size(max = 200) String token) {
     }
 

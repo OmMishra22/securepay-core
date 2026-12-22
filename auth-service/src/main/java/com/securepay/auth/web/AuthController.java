@@ -28,12 +28,32 @@ public class AuthController {
 
     public AuthController(AuthService auth, JwtKeys keys, RefreshCookie refreshCookie,
                           com.securepay.auth.service.EmailVerificationService verification,
-                          com.securepay.auth.repository.AuthUserRepository userRepository) {
+                          com.securepay.auth.repository.AuthUserRepository userRepository,
+                          com.securepay.auth.service.GoogleAuthService google,
+                          com.securepay.auth.service.GoogleIdentityVerifier googleVerifier) {
+        this.google = google;
+        this.googleVerifier = googleVerifier;
         this.auth = auth;
         this.keys = keys;
         this.refreshCookie = refreshCookie;
         this.verification = verification;
         this.userRepository = userRepository;
+    }
+
+    private final com.securepay.auth.service.GoogleAuthService google;
+    private final com.securepay.auth.service.GoogleIdentityVerifier googleVerifier;
+
+    /** Public: tells the sign-in page whether to show the Google button. The client id is not a secret. */
+    @GetMapping("/auth/google/config")
+    public Map<String, Object> googleConfig() {
+        return Map.of("enabled", googleVerifier.enabled(), "clientId", googleVerifier.enabled() ? googleVerifier.clientId() : "");
+    }
+
+    @PostMapping("/auth/google")
+    public TokenResponse googleSignIn(@Valid @RequestBody Requests.Google r, HttpServletRequest http, HttpServletResponse response) {
+        TokenResponse t = google.signIn(r.idToken(), r.phone(), http.getRemoteAddr());
+        refreshCookie.write(response, t.refreshToken());
+        return t.withoutRefreshToken();
     }
 
     @PostMapping("/auth/login")

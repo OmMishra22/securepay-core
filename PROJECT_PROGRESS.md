@@ -361,3 +361,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - `kafka-init` one-shot job (`kafka/init-acls.sh`) applies least-privilege ACLs; every Kafka-using service now waits for it (`service_completed_successfully`). Healthcheck signs in as admin.
 - Compose validated for all three override combinations; the broker itself was NOT run in the sandbox. CI e2e is the real check. After merge existing installs get new secrets appended to `.env` on the next `build-and-run`/`rebuild`.
 - Open: encryption (SASL_SSL).
+
+## Phase 10.6 merged (PR #69) and follow-ups #70–#72 merged · Phase 10.7 — Sign in with Google (branch `transformation/phase-10-7-google-signin`) — NOT YET VERIFIED
+- auth-service: V11 `google_sub` (unique); `GoogleIdentityVerifier` (signature via Google JWKS, expiry, issuer, audience = our client id, `email_verified`); `GoogleAuthService` (find by sub; new users get a verified CUSTOMER account after supplying a phone; no automatic linking to an existing email); `POST /auth/google`, `GET /auth/google/config` (public; enabled only when `GOOGLE_CLIENT_ID` is set). nginx public regex extended.
+- Frontend: `GoogleSignIn` component on Login and Register (Google Identity Services button, phone prompt on first use).
+- Tests: GoogleIdentityVerifierTest (local RSA key standing in for Google), GoogleAuthServiceTest, googlesignin.test.tsx, an e2e check (disabled by default). Frontend 84/84 and tsc clean in the sandbox; Java NOT compiled here, CI is the check. The real Google login needs a client id and a manual try.
+- Next: account linking from settings (explicit, after password sign-in), then the reconciliation scope and immutability work.

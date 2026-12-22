@@ -4,6 +4,7 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
 import { Field, FormError } from '../components/Field';
 import { Rosette } from '../components/Rosette';
+import { GoogleSignIn } from '../components/GoogleSignIn';
 import { Brand } from '../components/Shell';
 
 export function Login() {
@@ -57,6 +58,7 @@ export function Login() {
           <button className="primary" disabled={busy || !username || !password}>{busy ? 'Signing in…' : 'Sign in'}</button>
           <p className="alt">New to SecurePay? <Link to="/register">Open an account</Link></p>
         </form>
+        <GoogleSignIn />
       </section>
     </div>
   );
