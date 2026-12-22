@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.securepay.notification.model.AccountEvent;
 import com.securepay.notification.model.NotificationEvent;
 import com.securepay.notification.model.ProcessedEvent;
+import com.securepay.notification.model.StaffAlert;
 import com.securepay.notification.repository.NotificationRepository;
+import com.securepay.notification.repository.StaffAlertRepository;
 import com.securepay.notification.repository.ProcessedEventRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,13 +25,15 @@ public class AccountEventHandler {
 
     private final ProcessedEventRepository processed;
     private final NotificationRepository notifications;
+    private final StaffAlertRepository staffAlerts;
     private final ObjectMapper json;
     private final boolean emailEnabled;
 
-    public AccountEventHandler(ProcessedEventRepository processed, NotificationRepository notifications, ObjectMapper json,
+    public AccountEventHandler(ProcessedEventRepository processed, NotificationRepository notifications, StaffAlertRepository staffAlerts, ObjectMapper json,
                                @Value("${notification.email.enabled:false}") boolean emailEnabled) {
         this.processed = processed;
         this.notifications = notifications;
+        this.staffAlerts = staffAlerts;
         this.json = json;
         this.emailEnabled = emailEnabled;
     }
@@ -61,7 +65,18 @@ public class AccountEventHandler {
         NotificationEvent n = new NotificationEvent(e.userId(), message, e.eventId(), e.type(), null);
         if (emailEnabled) n.requestEmail();
         notifications.save(n);
+        if (emailEnabled && "FUNDING_REQUESTED".equals(e.type()) && e.requestId() != null) {
+            staffAlerts.save(new StaffAlert(e.eventId(), e.type(), e.requestId(), e.amount(), numeric(e.actorId())));
+        }
         return true;
+    }
+
+    private static Long numeric(String id) {
+        try {
+            return id == null ? null : Long.valueOf(id);
+        } catch (NumberFormatException ex) {
+            return null;
+        }
     }
 
     private AccountEvent parse(String payload) {

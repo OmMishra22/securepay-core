@@ -87,7 +87,7 @@ public class FundingService {
         // the request and its event commit together or not at all
         return tx.execute(status -> {
             FundingView filed = request(customerId, amount, reason, makerId, makerName);
-            events.recordFunding("FUNDING_REQUESTED", filed.id(), customerId, filed.amount(), null);
+            events.recordFunding("FUNDING_REQUESTED", filed.id(), customerId, filed.amount(), null, makerId);
             return CustomerFundingView.from(filed);
         });
     }

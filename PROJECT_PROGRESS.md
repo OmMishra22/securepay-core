@@ -373,3 +373,10 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Deep links `?open=ID&status=X` on Funding, Approvals and Configuration open that request's Review panel, switch to the right tab and scroll to it. Decisions still go through the existing endpoints (same permissions, audit, different-person rule).
 - Tests: workbell.test.tsx (3); frontend 87/87 and tsc clean in sandbox.
 - Next (10.9): e-mail to approvers when a new request arrives (funding first: event exists; payment approvals and config changes need new events from their services).
+
+## Phase 10.8 merged (PR #74, CI 10/10) · Phase 10.9 — E-mail to approvers for new money requests (branch `transformation/phase-10-9-approver-email`) — NOT YET VERIFIED
+- auth-service: `GET /internal/approvers?permission=&excludeUserId=` (internal secret, fail-closed; allow-list FUNDING_APPROVE / PAYMENT_REVERSE_APPROVE / CONFIG_APPROVE; active users with a confirmed email only).
+- user-service: FUNDING_REQUESTED carries `actorId` (requester's user id, no name).
+- notification-service: V5 `staff_alerts`; `AccountEventHandler` queues one alert per FUNDING_REQUESTED in the same transaction; `StaffAlertDispatcher` sends ONE mail with approvers in Bcc (retry with backoff, SKIPPED when nobody has a confirmed address). The mail has the amount and a link `/ops/funding?open=ID&status=PENDING`, no balances or account numbers; addresses never logged.
+- Scope: customer-filed requests only (the staff-filed path emits no event; a staff-specific event type is a possible follow-up). Payment approvals and setting changes need new events from payment-service and config-service.
+- Tests: InternalApproversControllerTest, StaffAlertDispatcherTest, AccountEventHandlerTest (+2), FundingServiceTest updated. Java NOT compiled in the sandbox; CI is the check. No e2e assertion for this mail (needs an approver with a confirmed address).

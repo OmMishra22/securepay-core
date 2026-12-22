@@ -179,6 +179,6 @@ class FundingServiceTest {
     void aCustomerRequestRecordsItsEventInTheSameStep() {
         when(requests.countByCustomerIdAndStatus(5L, FundingStatus.PENDING)).thenReturn(0L);
         service.requestOwn(5L, "u5", "asha", new BigDecimal("250.00"), "rent");
-        verify(events).recordFunding("FUNDING_REQUESTED", 9L, 5L, new BigDecimal("250.00"), null);
+        verify(events).recordFunding("FUNDING_REQUESTED", 9L, 5L, new BigDecimal("250.00"), null, "u5");
     }
 }
