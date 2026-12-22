@@ -15,7 +15,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 class SessionCheckTest {
     private final AuthUserRepository users = mock(AuthUserRepository.class);
-    private final AuthController controller = new AuthController(mock(AuthService.class), null, null, mock(EmailVerificationService.class), users);
+    private final AuthController controller = new AuthController(mock(AuthService.class), null, null, mock(EmailVerificationService.class), users, null, null);
 
     private static Jwt token(long userId) {
         return Jwt.withTokenValue("t").header("alg", "none").subject(String.valueOf(userId)).build();

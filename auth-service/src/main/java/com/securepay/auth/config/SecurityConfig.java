@@ -29,7 +29,8 @@ public class SecurityConfig {
         http.csrf(csrf -> csrf.disable()) // stateless bearer-token API, no cookies
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh", "/auth/logout", "/auth/register", "/auth/verify-email").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh", "/auth/logout", "/auth/register", "/auth/verify-email", "/auth/google").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/auth/google/config").permitAll()
                         // reachable only inside the compose network (the gateway does not route it) and checked against the internal secret
                         .requestMatchers(HttpMethod.GET, "/internal/users/by-customer/*/contact").permitAll()
                         .requestMatchers("/.well-known/jwks.json", "/actuator/health", "/actuator/health/**").permitAll()

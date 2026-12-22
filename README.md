@@ -113,6 +113,16 @@ pass `-Http` / `--http`. For a real domain, mount your own certificate (see `doc
 The end-to-end suite covers access control, maker-checker funding, idempotent replay, refusals, parallel payments that
 must never overspend, conservation of money, reconciliation and audit.
 
+## Sign in with Google (optional)
+
+Off until you set `GOOGLE_CLIENT_ID` in `.env`, then `rebuild`. Customers can then use **Continue with Google** on the sign-in and register pages.
+
+1. In Google Cloud Console create an **OAuth client ID** of type *Web application*.
+2. Under *Authorised JavaScript origins* add `http://localhost:3000` (and your real address later). No redirect URI is needed.
+3. Put the client id in `.env` as `GOOGLE_CLIENT_ID=...` (it is public, not a secret).
+
+How it behaves: the backend verifies Google's token itself (signature, expiry, issuer, **this app's client id**, and that Google has verified the email). A first-time user is asked only for a phone number; the name and email come from Google and the email counts as confirmed. Returning users are found by Google's account id, never by email. If a password account with the same email already exists, Google sign-in is refused with a clear message rather than merged, because that password account may have been created by someone who never proved they own the address. A Google-created account has no password; use the admin password reset if one is ever needed.
+
 ## Email: confirmation and notifications
 
 - **Confirmed addresses only.** After sign-up a link is mailed to the address. Until its owner opens it, the address is unconfirmed and **no account mail is sent to it**, so signing up with someone else's address cannot send them another customer's payment or funding emails. Links are single-use, expire after 24 hours, are stored only as a hash, and can be re-sent from the banner in the app (once a minute). The in-app inbox is unaffected: it is tied to the account.

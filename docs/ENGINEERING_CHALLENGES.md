@@ -78,6 +78,11 @@ A good opening line: *"The project was AI-assisted and human-directed: I set the
 - The sandbox could not reach Maven Central, so every Java change was verified by GitHub CI (backend matrix, frontend, images, end-to-end, HTTPS gateway). The e2e suite grew from 19 to 21 tests.
 - **Say:** "Small PRs, CI as the gate, and I never reported something as working before it was."
 
+### 14. Sign in with Google without opening an account-takeover hole
+- **Decision:** accounts are found by Google's stable subject id, never by email, and an existing password account with the same email is not merged automatically. Reason: that account may have been registered by an attacker who never proved they own the address; auto-linking would give them the victim's Google login ("pre-hijacking").
+- **Verification:** the backend checks Google's signature, expiry, issuer, that the token was issued for our client id (stops a token meant for another app), and `email_verified`. The tests use a locally generated key in place of Google's, so the real logic runs without the network.
+- **Say:** "Convenience features are identity features; I treated email as a claim, not an identifier."
+
 ---
 
 ## B. Known gaps and how we would approach them (be honest about these)

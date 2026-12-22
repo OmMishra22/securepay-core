@@ -171,7 +171,7 @@ public class AuthService {
         });
     }
 
-    private TokenResponse issue(AuthUser user, String familyId) {
+    TokenResponse issue(AuthUser user, String familyId) {
         String refresh = tokens.newRefreshToken();
         refreshTokens.save(new RefreshToken(user.getId(), TokenService.hash(refresh), familyId,
                 Instant.now().plus(props.refreshTokenTtl())));

@@ -156,6 +156,8 @@ services:
       SPRING_KAFKA_PROPERTIES_SASL_MECHANISM: PLAIN
       SPRING_KAFKA_PROPERTIES_SASL_JAAS_CONFIG: 'org.apache.kafka.common.security.plain.PlainLoginModule required username="svc_auth" password="${KAFKA_AUTH_PASSWORD:?run build-and-run to generate .env}";'
       AUTH_EMAIL_ENABLED: ${NOTIFICATION_EMAIL_ENABLED:-true}
+      # Google sign-in is off until a client id is set in .env (see the README, "Sign in with Google").
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-noreply@securepay.local}
       NOTIFICATION_APP_URL: ${NOTIFICATION_APP_URL:-http://localhost:3000}
       SMTP_HOST: ${SMTP_HOST:-mailpit}

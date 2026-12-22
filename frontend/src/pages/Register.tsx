@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import { Field, FormError } from '../components/Field';
+import { GoogleSignIn } from '../components/GoogleSignIn';
 import { Brand } from '../components/Shell';
 
 export function Register() {
@@ -40,6 +41,7 @@ export function Register() {
           <button className="primary" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
           <p className="alt">Already have an account? <Link to="/login">Sign in</Link></p>
         </form>
+        <GoogleSignIn />
       </section>
     </div>
   );

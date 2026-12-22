@@ -411,6 +411,15 @@ describe('email notifications (local Mailpit catcher)', () => {
     assert.ok((await http('GET', `/notifications/${c.cid}`, { token: c.token })).body.every((n) => n.read === true));
   });
 
+  test('Google sign-in is off by default and rejects a token that Google did not issue', async () => {
+    const cfg = await http('GET', '/auth/google/config');
+    assert.equal(cfg.status, 200);
+    assert.equal(cfg.body.enabled, false, 'no client id configured in this environment');
+    const r = await http('POST', '/auth/google', { body: { idToken: 'not-a-real-token' } });
+    assert.equal(r.status, 400, `${r.status} ${r.text}`);
+    assert.equal(r.body.errorCode, 'GOOGLE_DISABLED');
+  });
+
   test('deactivating an account cuts off its existing access token within seconds', async () => {
     const c = await registerCustomer('deactivated', { confirm: false });
     assert.equal((await http('GET', '/auth/me', { token: c.token })).status, 200, 'the token works before deactivation');

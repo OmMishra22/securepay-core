@@ -6,6 +6,7 @@ interface AuthValue {
   ready: boolean;
   claims: Claims | null;
   login: (username: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string, phone?: string) => Promise<void>;
   logout: () => Promise<void>;
   can: (permission: string) => boolean;
 }
@@ -26,6 +27,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(sessionFrom(r));
   }, []);
 
+  const loginWithGoogle = useCallback(async (idToken: string, phone?: string) => {
+    const r = await api<TokenResponse>('/auth/google', { method: 'POST', body: { idToken, phone }, anonymous: true });
+    setSession(sessionFrom(r));
+  }, []);
+
   const logout = useCallback(async () => {
     const wasSignedIn = getSession() !== null;
     setSession(null);
@@ -43,10 +49,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       claims: session?.claims ?? null,
       login,
+      loginWithGoogle,
       logout,
       can: (p: string) => hasPermission(session?.claims, p),
     }),
-    [ready, session, login, logout],
+    [ready, session, login, loginWithGoogle, logout],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
