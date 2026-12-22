@@ -32,7 +32,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/auth/login", "/auth/refresh", "/auth/logout", "/auth/register", "/auth/verify-email", "/auth/google").permitAll()
                         .requestMatchers(HttpMethod.GET, "/auth/google/config").permitAll()
                         // reachable only inside the compose network (the gateway does not route it) and checked against the internal secret
-                        .requestMatchers(HttpMethod.GET, "/internal/users/by-customer/*/contact").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/internal/users/by-customer/*/contact", "/internal/approvers").permitAll()
                         .requestMatchers("/.well-known/jwks.json", "/actuator/health", "/actuator/health/**").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(j -> j.decoder(decoder).jwtAuthenticationConverter(converter())));
