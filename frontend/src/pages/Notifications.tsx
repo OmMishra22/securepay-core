@@ -40,8 +40,8 @@ export function Notifications() {
   async function mark(path: string) {
     try {
       await api(`/notifications/${me}/${path}`, { method: 'POST' });
+      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));   // update the bell as soon as the server has accepted it
       await load();
-      window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
     } catch (e) { setError(e instanceof ApiError ? e.message : 'Could not update your notifications.'); }
   }
   const unread = rows?.filter((n) => !n.read).length ?? 0;

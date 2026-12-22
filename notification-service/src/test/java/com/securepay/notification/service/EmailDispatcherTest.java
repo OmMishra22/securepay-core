@@ -97,4 +97,13 @@ class EmailDispatcherTest {
         assertEquals("SKIPPED", n.getEmailStatus());
         verify(mail, never()).send(any(SimpleMailMessage.class));
     }
+
+    @Test
+    void failureDescriptionKeepsTheReasonButNotTheAddress() {
+        Exception e = new MailSendException("Failed messages",
+                new RuntimeException("550 5.1.1 <jane.doe@example.com> User unknown"));
+        String d = EmailDispatcher.describe(e);
+        org.junit.jupiter.api.Assertions.assertTrue(d.contains("550 5.1.1"), d);
+        org.junit.jupiter.api.Assertions.assertFalse(d.contains("jane.doe"), d);
+    }
 }
