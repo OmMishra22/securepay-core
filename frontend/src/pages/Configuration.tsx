@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
+import { useDeepLink, useScrollTo } from '../lib/deeplink';
 import { useAuth } from '../auth/AuthContext';
 import { FormError } from '../components/Field';
 import { Forbidden } from '../components/Forbidden';
@@ -19,13 +20,14 @@ export function Configuration() {
   const allowed = can('CONFIG_READ') || can('CONFIG_REQUEST') || can('CONFIG_APPROVE');
   const [props, setProps] = useState<Property[] | null>(null);
   const [changes, setChanges] = useState<Change[] | null>(null);
-  const [status, setStatus] = useState('PENDING');
+  const link = useDeepLink();
+  const [status, setStatus] = useState(link.status && FILTERS.includes(link.status) ? link.status : 'PENDING');
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState({ value: '', reason: '' });
   const [history, setHistory] = useState<{ id: string; rows: History[] } | null>(null);
-  const [reviewing, setReviewing] = useState<number | null>(null);
+  const [reviewing, setReviewing] = useState<number | null>(link.id);
   const [decision, setDecision] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -38,6 +40,7 @@ export function Configuration() {
   }, [status]);
   useEffect(() => { if (allowed) void loadProps(); }, [allowed, loadProps]);
   useEffect(() => { if (allowed) void loadChanges(); }, [allowed, loadChanges]);
+  useScrollTo('chg', link.id, changes !== null);
   if (!allowed) return <Forbidden />;
 
   async function run(fn: () => Promise<string>) {
@@ -118,7 +121,7 @@ export function Configuration() {
           {changes.map((c) => {
             const mine = c.maker === claims?.username;
             return (
-              <li key={c.id} style={{ display: 'block' }}>
+              <li key={c.id} id={`chg-${c.id}`} className={c.id === link.id ? 'linked' : undefined} style={{ display: 'block' }}>
                 <div className="run-head">
                   <strong className="grow">{c.key} → <code>{c.newValue}</code></strong>
                   <span className={`badge ${TONE[c.status] ?? 'neutral'}`}>{c.status.toLowerCase()}</span>

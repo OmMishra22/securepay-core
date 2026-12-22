@@ -3,6 +3,7 @@ import { useAuth } from '../auth/AuthContext';
 import { NAV } from '../nav';
 import { VerifyEmailBanner } from './VerifyEmailBanner';
 import { NotificationBell } from './NotificationBell';
+import { WorkBell } from './WorkBell';
 
 export function Brand() {
   return (
@@ -40,6 +41,7 @@ export function Shell() {
           ))}
         </nav>
         <div className="who">
+          <WorkBell />
           <NotificationBell />
           <span className="avatar" aria-hidden="true">{(claims?.username ?? '?').slice(0, 1).toUpperCase()}</span>
           <span className="who-text"><strong>{claims?.username}</strong><small>{claims?.roles.join(', ').toLowerCase()}</small></span>

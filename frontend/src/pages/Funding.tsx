@@ -5,6 +5,7 @@ import { Field, FormError } from '../components/Field';
 import { Forbidden } from '../components/Forbidden';
 import { formatMoney } from '../components/Money';
 import { parseAmount } from '../lib/amount';
+import { useDeepLink, useScrollTo } from '../lib/deeplink';
 
 interface Funding { id: number; customerId: number; customerName: string | null; amount: number; reason: string; status: string; maker: string; checker: string | null; decisionNote: string | null; createdAt: string; postedAt: string | null; expiresAt: string | null }
 
@@ -18,13 +19,14 @@ export function Funding() {
   const { can, claims } = useAuth();
   const canRequest = can('FUNDING_REQUEST');
   const canDecide = can('FUNDING_APPROVE');
-  const [status, setStatus] = useState('PENDING');
+  const link = useDeepLink();
+  const [status, setStatus] = useState(link.status && FILTERS.includes(link.status) ? link.status : 'PENDING');
   const [rows, setRows] = useState<Funding[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [form, setForm] = useState({ customerId: '', amount: '', reason: '' });
   const [formError, setFormError] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(link.id);
   const [decision, setDecision] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -33,6 +35,7 @@ export function Funding() {
     catch (e) { setError(msg(e, 'Could not load funding requests.')); }
   }, [status]);
   useEffect(() => { if (canRequest || canDecide) void load(); }, [load, canRequest, canDecide]);
+  useScrollTo('fund', link.id, rows !== null);
   if (!canRequest && !canDecide) return <Forbidden />;
 
   async function submit(e: FormEvent) {
@@ -94,7 +97,7 @@ export function Funding() {
           {rows.map((f) => {
             const mine = f.maker === claims?.username;
             return (
-              <li key={f.id} style={{ display: 'block' }}>
+              <li key={f.id} id={`fund-${f.id}`} className={f.id === link.id ? 'linked' : undefined} style={{ display: 'block' }}>
                 <div className="run-head">
                   <strong className="grow">{formatMoney(f.amount)} to {f.customerName ?? 'customer'} <span className="muted">(ID {f.customerId})</span></strong>
                   <span className={`badge ${TONE[f.status] ?? 'neutral'}`}>{LABEL[f.status] ?? f.status}</span>
