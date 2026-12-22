@@ -50,7 +50,7 @@ export function Notifications() {
     <>
       <header className="page-head">
         <h1>Notifications</h1>
-        <button className="ghost" onClick={() => void mark('read-all')} disabled={unread === 0}>Mark all as read</button>
+        <button className="secondary small" onClick={() => void mark('read-all')} disabled={unread === 0}>Mark all as read</button>
       </header>
       <p className="muted lede-tight">Payments, money requests and changes to your account. We also email confirmed addresses.</p>
       <FormError message={error} />
@@ -65,7 +65,7 @@ export function Notifications() {
                 <span className={`badge ${TONE(n.type)}`}>{when(n.createdAt)}</span>
               </div>
               <p style={{ margin: '.3rem 0 0' }}>{n.message}</p>
-              {!n.read && <button className="link" onClick={() => void mark(`${n.id}/read`)}>Mark as read</button>}
+              {!n.read && <button className="secondary small mark-one" onClick={() => void mark(`${n.id}/read`)}>Mark as read</button>}
             </li>
           ))}
         </ul>
