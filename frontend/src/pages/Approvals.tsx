@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { useDeepLink, useScrollTo } from '../lib/deeplink';
 import { FormError } from '../components/Field';
 import { Forbidden } from '../components/Forbidden';
 
@@ -12,11 +13,12 @@ const FILTERS = ['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'];
 
 export function Approvals() {
   const { can, claims } = useAuth();
-  const [status, setStatus] = useState('PENDING');
+  const link = useDeepLink();
+  const [status, setStatus] = useState(link.status && FILTERS.includes(link.status) ? link.status : 'PENDING');
   const [rows, setRows] = useState<Approval[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<number | null>(link.id);
   const [decision, setDecision] = useState('');
   const [busy, setBusy] = useState(false);
   const allowed = can('PAYMENT_REVERSE_REQUEST') || can('PAYMENT_REVERSE_APPROVE');
@@ -26,6 +28,7 @@ export function Approvals() {
     catch (e) { setError(e instanceof ApiError ? e.message : 'Could not load approvals.'); }
   }, [status]);
   useEffect(() => { if (allowed) void load(); }, [load, allowed]);
+  useScrollTo('appr', link.id, rows !== null);
   if (!allowed) return <Forbidden />;
 
   async function decide(a: Approval, verb: 'approve' | 'reject') {
@@ -55,7 +58,7 @@ export function Approvals() {
           {rows.map((a) => {
             const mine = a.maker === claims?.username;
             return (
-              <li key={a.id} style={{ display: 'block' }}>
+              <li key={a.id} id={`appr-${a.id}`} className={a.id === link.id ? 'linked' : undefined} style={{ display: 'block' }}>
                 <div className="run-head">
                   <strong className="grow">Reverse payment {a.transactionId}</strong>
                   <span className={`badge ${TONE[a.status] ?? 'neutral'}`}>{a.status.toLowerCase()}</span>

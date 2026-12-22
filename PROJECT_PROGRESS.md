@@ -367,3 +367,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - Frontend: `GoogleSignIn` component on Login and Register (Google Identity Services button, phone prompt on first use).
 - Tests: GoogleIdentityVerifierTest (local RSA key standing in for Google), GoogleAuthServiceTest, googlesignin.test.tsx, an e2e check (disabled by default). Frontend 84/84 and tsc clean in the sandbox; Java NOT compiled here, CI is the check. The real Google login needs a client id and a manual try.
 - Next: account linking from settings (explicit, after password sign-in), then the reconciliation scope and immutability work.
+
+## Phase 10.7 merged (PR #73, CI 10/10; e2e 22 pass) · Phase 10.8 — Staff work bell with deep links (branch `transformation/phase-10-8-staff-work-bell`) — NOT YET VERIFIED
+- Frontend only. `WorkBell` (staff, shown when the user holds FUNDING_APPROVE / PAYMENT_REVERSE_APPROVE / CONFIG_APPROVE) lists what waits for THIS person: pending money requests, unconfirmed credits, pending payment approvals, pending setting changes. Computed from the existing lists (server permissions apply), excludes requests the person filed. Polls every 30 s, refreshes on navigation.
+- Deep links `?open=ID&status=X` on Funding, Approvals and Configuration open that request's Review panel, switch to the right tab and scroll to it. Decisions still go through the existing endpoints (same permissions, audit, different-person rule).
+- Tests: workbell.test.tsx (3); frontend 87/87 and tsc clean in sandbox.
+- Next (10.9): e-mail to approvers when a new request arrives (funding first: event exists; payment approvals and config changes need new events from their services).
