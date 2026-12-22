@@ -332,6 +332,7 @@ services:
         condition: service_completed_successfully
     networks:
       - internal
+      - public   # outbound access: needed to reach a real SMTP provider (the internal network has no route out)
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true

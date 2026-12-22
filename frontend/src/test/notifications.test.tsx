@@ -46,7 +46,8 @@ describe('Notifications', () => {
     fetchMock.mockImplementation(async (_u: string, i?: RequestInit) =>
       i?.method === 'POST' ? json(200, { marked: 1 }) : json(200, [{ id: 2, type: 'FUNDING_CREDITED', transactionId: null, message: 'x', createdAt: '2026-01-02T00:00:00Z', read: false }]));
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Mark all as read' }));
+    await screen.findByText('x');   // the list has loaded, so the button is enabled (it is disabled while nothing is unread)
+    fireEvent.click(screen.getByRole('button', { name: 'Mark all as read' }));
     await waitFor(() => expect(fetchMock.mock.calls.some(([, i]) => i?.method === 'POST')).toBe(true), { timeout: 10000 });
     const post = fetchMock.mock.calls.find(([, i]) => i?.method === 'POST');
     expect(post?.[0]).toBe('/api/notifications/5/read-all');

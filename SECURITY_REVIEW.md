@@ -35,3 +35,5 @@ SecurePay Core makes no PCI DSS or bank-grade claim.
 6. **nginx** master process runs as root inside its container (workers are unprivileged); an unprivileged nginx image would need a different listen port.
 7. Dev-only: `docker-compose.dev-db.yml` publishes MySQL on loopback; do not use it outside a development machine.
 8. No dependency or container image vulnerability scan for Java/OS layers beyond Dependabot update PRs.
+
+- notification-service is on the `public` network as well as `internal` so it can reach a real SMTP provider; it publishes no ports. Without it, real e-mail fails with UnknownHostException (the internal network has no route out). Restrict egress at the firewall in a real deployment.
