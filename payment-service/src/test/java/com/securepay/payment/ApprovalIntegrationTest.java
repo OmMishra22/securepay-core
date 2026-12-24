@@ -47,7 +47,7 @@ import static org.mockito.Mockito.*;
 class ApprovalIntegrationTest {
 
     @Container
-    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0");
+    static final MySQLContainer<?> MYSQL = new MySQLContainer<>("mysql:8.0").withCommand("mysqld", "--log-bin-trust-function-creators=1");   // lets the non-SUPER test user create the immutability triggers
 
     @DynamicPropertySource
     static void props(DynamicPropertyRegistry r) {
