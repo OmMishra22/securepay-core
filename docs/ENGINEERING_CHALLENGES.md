@@ -91,7 +91,7 @@ A good opening line: *"The project was AI-assisted and human-directed: I set the
 |---|---|---|
 | Kafka traffic not encrypted | Readable by anything on the Docker network | SASL_SSL with certificates |
 | 5 s p95 tail and dropped connections under burst | Unknown cause | Capture gateway 50x, upstream and connection-pool (Hikari) logs during a load test |
-| Reconciliation has no per-account scope; payment-side tables lack immutability triggers | Audit strength | Add scope and DB triggers like the ledger |
+| Reconciliation has no per-account scope | Operators see all accounts | Scope by account where a customer-facing view is added (payment-side evidence is now append-only via DB triggers) |
 | No real payment provider | All money is simulated; sandbox success is not production readiness | Provider abstraction, webhook ingestion, settlement reconciliation |
 | No merchant tenancy | Cannot serve businesses | Tenant id on every table and token claim |
 | Gateway fails closed if auth-service is down | Availability coupling | Replicas, health-based fallback policy |

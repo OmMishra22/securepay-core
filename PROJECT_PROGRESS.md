@@ -380,3 +380,9 @@ Owner: `git fetch`, `git checkout transformation/phase-1-3-payment-idempotency`,
 - notification-service: V5 `staff_alerts`; `AccountEventHandler` queues one alert per FUNDING_REQUESTED in the same transaction; `StaffAlertDispatcher` sends ONE mail with approvers in Bcc (retry with backoff, SKIPPED when nobody has a confirmed address). The mail has the amount and a link `/ops/funding?open=ID&status=PENDING`, no balances or account numbers; addresses never logged.
 - Scope: customer-filed requests only (the staff-filed path emits no event; a staff-specific event type is a possible follow-up). Payment approvals and setting changes need new events from payment-service and config-service.
 - Tests: InternalApproversControllerTest, StaffAlertDispatcherTest, AccountEventHandlerTest (+2), FundingServiceTest updated. Java NOT compiled in the sandbox; CI is the check. No e2e assertion for this mail (needs an approver with a confirmed address).
+
+## Phase 10.9 merged (PR #75, CI 10/10; e2e 22 pass) · Phase 10.10 — Payment-side evidence is append-only in the database (branch `transformation/phase-10-10-payment-immutability`) — NOT YET VERIFIED
+- payment-service V7: BEFORE UPDATE / BEFORE DELETE triggers on `saga_events`, `payment_recon_runs`, `payment_recon_findings` (same approach as the ledger journals). The application already only inserted; the database now enforces it.
+- Tests: new `PaymentEvidenceImmutabilityIntegrationTest` (real MySQL); the four existing payment integration tests start MySQL with `--log-bin-trust-function-creators=1` so a non-SUPER user can create triggers (as the ledger test and docker-compose already do).
+- Not changed: `transactions` and `approval_requests` stay mutable by design (state transitions). Per-account scoping of reconciliation endpoints is still open.
+- Java NOT compiled in the sandbox; CI is the check.
